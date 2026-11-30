@@ -144,11 +144,12 @@ export default function OligoCheck() {
           <div className="field-hint"><strong>Melting temperature.</strong> Nearest-neighbour Tm uses the <Doi doi="10.1073/pnas.95.4.1460">SantaLucia 1998</Doi> parameters, the sodium correction of <Doi doi="10.1021/bi034621r">Owczarzy et al. 2004</Doi>, and, where Mg²⁺ outweighs the monovalent salt, the Mg²⁺ correction of <Doi doi="10.1021/bi702363u">Owczarzy et al. 2008</Doi> (dNTPs bind Mg²⁺ one to one). A long template assumes the primer far exceeds its target (PCR, sequencing); for a complementary oligo, enter the concentration of each strand.</div>
           <div className="field-hint"><strong>Basic estimate.</strong> 2 °C per A or T plus 4 °C per G or C below 14 bases (Thein &amp; Wallace 1986), and from 14 bases a GC-content formula; both assume about 50 mM sodium and do not adjust for salt.</div>
           <div className="field-hint"><strong>Hairpins and dimers.</strong> The checks count the longest run of Watson–Crick pairs (4 bp or more for a hairpin stem, 5 bp or more for a dimer), not a free-energy value.</div>
+          <div className="field-hint"><strong>Primer-BLAST.</strong> Opens in a new tab with your primers filled in, which sends them to NCBI. Pick the organism and database there.</div>
         </>
       )}
       <Toolbar>
         {A && <a className="btn" href={hrefFor('primers')}>Resuspend a New Primer</a>}
-        {A && <a className="btn" href={primerBlastUrl(fwd, B ? rev : '')} target="_blank" rel="noopener noreferrer">Check in Primer-BLAST</a>}
+        {A && <a className="btn" href={primerBlastUrl(fwd, B ? rev : '')} target="_blank" rel="noopener noreferrer">Check in NCBI Primer-BLAST ↗</a>}
         <ShareButton toolKey="oligo" state={s} />
         <ClearButton onClick={reset} label="Reset" />
       </Toolbar>
