@@ -61,6 +61,9 @@ export const ToolContext = createContext({
 })
 export const useToolLink = () => useContext(ToolContext).hrefFor
 
+/** Longest state (as JSON) that is kept in localStorage between visits. */
+const PERSIST_MAX = 100_000
+
 /** List fields that travel in share links (the other lists are saved data that stays in the browser). */
 const SHARED_LISTS = ['components']
 
@@ -115,7 +118,11 @@ export function usePersist(key, initial, choices = {}) {
   const [held, setHeld] = useState(() => !!notify && !!fromUrl && Object.keys(fromUrl).length > 0)
   useEffect(() => {
     if (held) return
-    try { localStorage.setItem(`ba:${key}`, JSON.stringify(state)) } catch {}
+    try {
+      const json = JSON.stringify(state)
+      // a huge pasted sequence would fill the browser's storage quota, which the whole site shares
+      if (json.length <= PERSIST_MAX) localStorage.setItem(`ba:${key}`, json)
+    } catch {}
   }, [key, state, held])
   useEffect(() => {
     if (fromUrl) history.replaceState(null, '', location.pathname + location.hash)
@@ -213,6 +220,19 @@ export function TextField({ label, value, onChange, placeholder }) {
   )
 }
 
+/** Multi-line monospace field for sequences. */
+export function TextAreaField({ label, value, onChange, placeholder, hint, rows = 6 }) {
+  const id = useId()
+  return (
+    <div className="field">
+      <label className="field-label" htmlFor={id}><Units>{label}</Units></label>
+      <textarea id={id} className="input textarea" rows={rows} autoComplete="off" autoCapitalize="off" spellCheck={false}
+        value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
+      {hint && <div className="field-hint">{hint}</div>}
+    </div>
+  )
+}
+
 export function SelectField({ label, value, onChange, options }) {
   const id = useId()
   return (
@@ -233,6 +253,26 @@ export function SegField({ label, value, options, onChange }) {
     <div className="field">
       <div className="field-label"><Units>{label}</Units></div>
       <Seg label={label} value={value} options={options} onChange={onChange} />
+    </div>
+  )
+}
+
+/**
+ * Toggle buttons, any number of them on. `values` lists the selected option values; `actions` adds plain buttons
+ * ({ label, onClick }) to the same row, for things like "All" and "None".
+ */
+export function MultiSegField({ label, values, options, onToggle, actions = [] }) {
+  return (
+    <div className="field">
+      <div className="field-label"><Units>{label}</Units></div>
+      <div className="seg" role="group" aria-label={label}>
+        {options.map((o) => (
+          <button key={o.value} type="button" aria-pressed={values.includes(o.value)} onClick={() => onToggle(o.value)}>{o.label}</button>
+        ))}
+        {actions.map((a) => (
+          <button key={a.label} type="button" className="seg-action" onClick={a.onClick}>{a.label}</button>
+        ))}
+      </div>
     </div>
   )
 }
@@ -265,11 +305,12 @@ export function ClearButton({ onClick, label = 'Clear' }) {
   return <button type="button" className="btn" onClick={onClick}>{label}</button>
 }
 
+/** `text` may be a function: it runs on click, so large texts are not built on every render. */
 export function CopyButton({ text, label = 'Copy Table' }) {
   const [result, setResult] = useState('')
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(text)
+      await navigator.clipboard.writeText(typeof text === 'function' ? text() : text)
       setResult('Copied')
     } catch {
       setResult('Copy Failed')
@@ -279,11 +320,17 @@ export function CopyButton({ text, label = 'Copy Table' }) {
   return <button type="button" className="btn" onClick={copy}>{result || label}</button>
 }
 
+/** Text fields longer than this (in total) no longer travel in a link: servers and browsers refuse very long URLs. */
+const SHARE_MAX = 2000
+
 /** Copies a link that reopens this tool with the current values. */
 export function ShareButton({ toolKey, state }) {
   const hrefFor = useToolLink()
-  const url = new URL(hrefFor(toolKey, shareQuery(toolKey, state)), location.href).href
-  return <CopyButton text={url} label="Copy Link" />
+  const textLength = Object.values(state).reduce((n, v) => n + (typeof v === 'string' ? v.length : 0), 0)
+  if (textLength > SHARE_MAX) {
+    return <button type="button" className="btn" disabled title="The text is too long to put in a link">Link Too Long</button>
+  }
+  return <CopyButton text={() => new URL(hrefFor(toolKey, shareQuery(toolKey, state)), location.href).href} label="Copy Link" />
 }
 
 /**

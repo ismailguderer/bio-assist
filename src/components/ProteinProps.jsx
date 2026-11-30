@@ -1,0 +1,134 @@
+import { TextAreaField, SegField, NumField, Msg, Result, Toolbar, ClearButton, ShareButton, usePersist, parseNum, fmt, fmtInt } from '../shared'
+import { detectType, proteinProps, netCharge, toThreeLetter, fromThreeLetter, AMINO, THREE } from '../seq'
+import { useRecords, RecordNotices, RecordHead, SeqBlock, OpenIn } from '../seqparts'
+
+const INITIAL = { text: '', notation: 'one', ph: '7.4', cystines: 'no', a280: '' }
+const CHOICES = { notation: ['one', 'three'], cystines: ['no', 'yes'] }
+
+function Composition({ counts, length }) {
+  const half = AMINO.length / 2
+  return (
+    <details className="seq-details">
+      <summary>Composition</summary>
+      <table className="table">
+        <thead>
+          <tr><th>Residue</th><th>Count</th><th>%</th><th>Residue</th><th>Count</th><th>%</th></tr>
+        </thead>
+        <tbody>
+          {[...AMINO.slice(0, half)].map((a, i) => {
+            const b = AMINO[i + half]
+            return (
+              <tr key={a}>
+                <td>{a} <span className="seq-note">{THREE[a]}</span></td><td>{counts[a]}</td><td>{fmt((counts[a] / length) * 100, 3)}</td>
+                <td>{b} <span className="seq-note">{THREE[b]}</span></td><td>{counts[b]}</td><td>{fmt((counts[b] / length) * 100, 3)}</td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+    </details>
+  )
+}
+
+export default function ProteinProps() {
+  const [s, set, reset] = usePersist('protein', INITIAL, CHOICES)
+  const { records, hidden, tooLong } = useRecords(s.text)
+  const ph = parseNum(s.ph)
+  const phOk = ph !== null && !Number.isNaN(ph) && ph >= 0 && ph <= 14
+  const a280 = parseNum(s.a280)
+  const three = s.notation === 'three'
+
+  const rows = tooLong ? [] : records.map((r) => {
+    const parsed = three ? fromThreeLetter(r.seq) : { seq: r.seq.toUpperCase().replace(/[-*]/g, ''), bad: [] }
+    return { ...r, seq: parsed.seq, bad: parsed.bad, error: parsed.error, type: three ? 'protein' : detectType(r.seq), props: proteinProps(parsed.seq) }
+  })
+  const extOf = (p) => (s.cystines === 'yes' ? p.extOxidised : p.extReduced)
+  const first = rows[0]?.props
+  const ext = first ? extOf(first) : 0
+  const concOk = first && a280 !== null && !Number.isNaN(a280) && a280 > 0 && ext > 0
+
+  return (
+    <div>
+      <SegField label="Input letters" value={s.notation} options={[{ value: 'one', label: 'One-letter (M)' }, { value: 'three', label: 'Three-letter (Met)' }]} onChange={(v) => set({ notation: v })} />
+      <TextAreaField
+        label="Protein sequence"
+        value={s.text}
+        onChange={(v) => set({ text: v })}
+        placeholder={three ? 'Met-Ser-Glu-Leu-Ala-Met' : 'MSELAMKLVV\nor FASTA: >name followed by the sequence'}
+        hint="One or many sequences. Stop codons (*) and unknown letters are ignored."
+      />
+      <div className="grid-2">
+        <NumField label="Net Charge at pH" value={s.ph} onChange={(v) => set({ ph: v })} presets={[5, 7, 7.4, 8]} />
+        <SegField label="Cysteines (for ε₂₈₀)" value={s.cystines} options={[{ value: 'no', label: 'Reduced' }, { value: 'yes', label: 'Disulfides' }]} onChange={(v) => set({ cystines: v })} />
+      </div>
+      {s.ph.trim() !== '' && !phOk && <Msg kind="error">pH must be a number from 0 to 14.</Msg>}
+
+      {rows.length === 0 && !tooLong && <Msg>Paste a protein to get its mass, isoelectric point, charge and extinction coefficient.</Msg>}
+      <RecordNotices hidden={hidden} tooLong={tooLong} />
+
+      {rows.map((r, i) => {
+        const p = r.props
+        return (
+          <div key={i} className="seq-rec">
+            <RecordHead index={i} name={r.name}>{(p ? p.length : 0).toLocaleString('en-US')} aa</RecordHead>
+            {r.error && <Msg kind="error">{r.error}</Msg>}
+            {r.bad.length > 0 && <Msg kind="warn">Not a three-letter amino acid code: {r.bad.join(' ')}.</Msg>}
+            {!three && r.type !== 'protein' && <Msg kind="warn">This looks like DNA or RNA. Use Translate &amp; ORFs to get the protein first.</Msg>}
+            {!p && !r.bad.length && !r.error && <Msg kind="error">No amino acids found in this sequence.</Msg>}
+            {p && (
+              <>
+                <Result>
+                  <div className="result-label">MOLECULAR WEIGHT</div>
+                  <div className="result-value">{fmt(p.mass, 6)} Da</div>
+                  <div className="result-sub">{fmt(p.mass / 1000, 4)} kDa · {fmtInt(p.length)} amino acids</div>
+                  {p.skipped > 0 && <div className="result-note">{p.skipped} character{p.skipped > 1 ? 's' : ''} ignored (stop codons, X or unknown letters).</div>}
+                </Result>
+                <table className="table seq-props">
+                  <tbody>
+                    <tr><th scope="row">Isoelectric point (pI)</th><td>{p.pI.toFixed(2)}</td></tr>
+                    {phOk && <tr><th scope="row">Net charge at pH {fmt(ph)}</th><td>{netCharge(p.counts, ph).toFixed(2)}</td></tr>}
+                    <tr><th scope="row">ε₂₈₀, cysteines reduced</th><td>{fmtInt(p.extReduced)} M⁻¹cm⁻¹</td></tr>
+                    <tr><th scope="row">ε₂₈₀, cysteines as disulfides</th><td>{fmtInt(p.extOxidised)} M⁻¹cm⁻¹{p.cysteines < 2 && ' (same: fewer than 2 Cys)'}</td></tr>
+                    <tr><th scope="row">A₂₈₀ of 1 mg/mL</th><td>{extOf(p) > 0 ? fmt(extOf(p) / p.mass, 3) : '—'}</td></tr>
+                    <tr><th scope="row">GRAVY (hydropathy)</th><td>{fmt(p.gravy, 3)}</td></tr>
+                    <tr><th scope="row">Cysteines / Trp / Tyr</th><td>{p.counts.C} / {p.counts.W} / {p.counts.Y}</td></tr>
+                  </tbody>
+                </table>
+                {p.extReduced === 0 && p.extOxidised === 0 && <Msg kind="warn">No Trp, Tyr or cystines: this protein barely absorbs at 280 nm. Use A₂₀₅ or a colorimetric assay instead.</Msg>}
+                <Composition counts={p.counts} length={p.length} />
+                <SeqBlock
+                  label={three ? 'One-letter code' : 'Three-letter code'}
+                  seq={three ? r.seq : toThreeLetter(r.seq)}
+                  width={0}
+                />
+              </>
+            )}
+            {p && !three && <Toolbar><OpenIn toolId="translate" label="Back-translate to DNA" text={r.seq} extra={{ mode: 'back' }} /></Toolbar>}
+          </div>
+        )
+      })}
+
+      {first && (
+        <>
+          <h3 className="ba-sub">Concentration from A₂₈₀</h3>
+          <NumField label="Absorbance at 280 nm (1 cm path)" value={s.a280} onChange={(v) => set({ a280: v })} hint={rows.length > 1 ? 'Uses the first sequence.' : undefined} />
+          {s.a280.trim() !== '' && (a280 === null || Number.isNaN(a280) || a280 <= 0) && <Msg kind="error">Enter an absorbance greater than zero.</Msg>}
+          {first && ext === 0 && s.a280.trim() !== '' && <Msg kind="warn">This protein has no ε₂₈₀, so the reading cannot be converted.</Msg>}
+          {concOk && (
+            <Result>
+              <div className="result-label">CONCENTRATION</div>
+              <div className="result-value">{fmt((a280 / ext) * first.mass, 4)} mg/mL</div>
+              <div className="result-sub">{fmt((a280 / ext) * 1e6, 4)} µM · ε₂₈₀ {fmtInt(ext)} M⁻¹cm⁻¹, {s.cystines === 'yes' ? 'disulfides' : 'reduced'}</div>
+            </Result>
+          )}
+        </>
+      )}
+
+      <div className="field-hint">pI and charge use one common set of pK values (N-terminus 7.5, C-terminus 3.55, Asp 4.05, Glu 4.45, His 5.98, Cys 9.0, Tyr 10.0, Lys 10.0, Arg 12.0), so they can differ from other tools by a few tenths. Mass is the average mass of the unmodified chain. ε₂₈₀ follows Pace et al. 1995.</div>
+      <Toolbar>
+        <ShareButton toolKey="protein" state={s} />
+        <ClearButton onClick={reset} label="Reset" />
+      </Toolbar>
+    </div>
+  )
+}

@@ -14,6 +14,7 @@ A lightweight, client-side calculator suite for everyday wet lab work. Runs enti
 |---|---|
 | Solutions | Molarity (any three of mass, MW, volume, concentration), Dilution (C₁V₁ = C₂V₂ in molar, mass, %, × units), Serial Dilution, Concentrated Reagents, Buffers |
 | Nucleic Acids | Primer Resuspension, DNA Mass ↔ Moles ↔ Copies, A260 Quantification, Ligation |
+| Sequences | Sequence Tools (complement, reverse complement, RNA, cDNA; FASTQ and FASTA), Translate & ORFs (six frames, custom genetic codes, ORFs, back-translation), Protein Properties (mass, pI, charge, ε₂₈₀), Oligo Check (Tm, GC, hairpins, dimers) |
 | PCR | Master Mix (templates for PCR, qPCR, RT, or your own), qPCR Plate |
 | Gels | Agarose Gel, SDS-PAGE Gel |
 | Cells | Cell Seeding |
@@ -53,6 +54,8 @@ Forks deploy the standalone app to their own GitHub Pages; the site rebuild step
 | `src/components/` | One file per tool |
 | `src/shared.jsx` | Inputs, unit pickers, results, saved state, share links |
 | `src/units.js`, `src/data.js` | Unit tables, reagent data, templates |
+| `src/seq.js` | Sequence maths: parsing, translation, ORFs, protein properties, oligo Tm |
+| `src/seqparts.jsx` | Shared parts of the sequence tools |
 | `src/ba.css` | Tool styles, scoped to `.ba` |
 
 ## Tech Stack

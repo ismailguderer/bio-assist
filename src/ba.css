@@ -239,6 +239,11 @@
   color: var(--on-accent);
 }
 
+.ba .seg .seg-action {
+  border-style: dashed;
+  background: transparent;
+}
+
 .ba .seg-compact {
   flex-wrap: nowrap;
   flex: none;
@@ -573,4 +578,199 @@
   fill: #1a1d23;
   text-anchor: middle;
   pointer-events: none;
+}
+
+/* ── Sequences ── */
+.ba .textarea {
+  min-height: 120px;
+  resize: vertical;
+  font-family: var(--font-mono);
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+.ba .seq-rec {
+  margin-top: 24px;
+}
+
+.ba .seq-checks td:nth-child(2) {
+  white-space: nowrap;
+}
+
+.ba .seq-info {
+  margin: 4px 0 10px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.ba .seq-info p {
+  margin: 4px 0;
+}
+
+.ba .seq-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 6px 16px;
+  margin: 8px 0 0;
+  padding: 0;
+}
+
+.ba .seq-fields div {
+  min-width: 0;
+}
+
+.ba .seq-fields dt {
+  font-size: 11px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.ba .seq-fields dd {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+.ba .seq-custom {
+  margin-bottom: 16px;
+}
+
+.ba .seq-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 16px;
+}
+
+.ba .seq-meta {
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.ba .seq-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-bottom: 4px;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.ba .seq-block {
+  margin-top: 14px;
+}
+
+.ba .seq-label {
+  margin-bottom: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.ba .seq-note {
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.ba .seq-box {
+  margin: 0;
+  max-height: 14rem;
+  overflow: auto;
+  padding: 10px 12px;
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-sm);
+  background: var(--bg-input);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 14px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.ba .seq-box:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.ba .seq-stop {
+  color: var(--warn-text);
+  font-weight: 700;
+}
+
+.ba .seq-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.ba .seq-ok {
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.ba .seq-warn {
+  color: var(--warn-text);
+  font-weight: 600;
+}
+
+.ba .seq-props th,
+.ba .seq-checks th {
+  width: 42%;
+  padding: 8px 10px;
+  text-align: left;
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  border-bottom: 1px solid var(--table-row-border);
+  vertical-align: top;
+}
+
+.ba .seq-props,
+.ba .seq-checks {
+  margin-top: 12px;
+}
+
+.ba .seq-checks td {
+  vertical-align: top;
+}
+
+.ba .seq-checks .seq-note {
+  font-family: var(--font-body);
+  font-size: 13px;
+}
+
+@media (max-width: 480px) {
+  .ba .seq-checks .seq-note {
+    display: block;
+  }
+}
+.ba .seq-peek {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.ba .seq-details {
+  margin-top: 12px;
+}
+
+.ba .seq-details summary {
+  display: flex;
+  align-items: center;
+  min-height: var(--target);
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.ba .seq-details summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
