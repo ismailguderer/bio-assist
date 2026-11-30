@@ -6,7 +6,7 @@
   </a>
 </p>
 
-A lightweight, client-side calculator suite for everyday wet lab work. Runs entirely in the browser.
+Your assistant for everyday bench work. From dilutions to primers, BIO-ASSIST is a free toolkit that works offline. Runs entirely in the browser.
 
 ## Tools
 
