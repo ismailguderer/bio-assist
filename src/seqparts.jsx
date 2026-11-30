@@ -1,17 +1,20 @@
 import { useMemo } from 'react'
 import { CopyButton, Msg, useToolLink, shareQuery, fmt } from './shared'
-import { parseRecords, wrap, qualityStats, unknownRuns, maskLowQuality } from './seq'
+import { parseRecords, wrap, qualityStats, qualitySeries, unknownRuns, maskLowQuality, phredOffset } from './seq'
+import { Plot, LineChart } from './charts'
 
 /** Past this many characters the tools stop instead of freezing the tab. */
 export const MAX_CHARS = 1_000_000
 /** Records shown at once. */
 export const MAX_RECORDS = 50
+/** With this many records or fewer every plot starts open; with more, none do, so a long list is not one chart after another. */
+export const OPEN_PLOTS = 10
 /** Longest text that still travels in a link to another tool. */
 const LINK_CHARS = 3000
 
 /**
  * FASTQ, FASTA or bare sequence -> { records, hidden, total, tooLong }.
- * `gaps` for nucleotide tools: 'n' turns - and . into N (every position stays), 'remove' drops them; null leaves the
+ * `gaps` for nucleotide tools: 'n' turns - and . into N (every position stays), 'remove' drops them, 'keep' leaves them as pasted; null leaves the
  * sequence alone (protein). Each record then carries `unknown` (stretches of N and gaps, found before any change)
  * and, for FASTQ, `quality` (read length, mean Q, share of bases at Q10 or better).
  * `minQ` (FASTQ only) turns bases below that quality into N before anything else; the record then has `masked`.
@@ -19,20 +22,29 @@ const LINK_CHARS = 3000
 export function useRecords(text, gaps = null, minQ = null) {
   return useMemo(() => {
     const all = parseRecords(text)
+    const offset = phredOffset(all.map((r) => r.qual)) // one encoding for the whole file
     const total = all.reduce((n, r) => n + r.seq.length, 0)
     // statistics only for the records that are shown
     const records = all.slice(0, MAX_RECORDS).map((r) => {
-      const out = { ...r, quality: qualityStats(r.qual), originalLength: r.seq.length }
+      const out = { ...r, quality: qualityStats(r.qual, offset), originalLength: r.seq.length }
       let seq = r.seq
+      const unmasked = r.seq
       if (minQ && r.qual) {
-        const m = maskLowQuality(seq, r.qual, minQ)
+        const m = maskLowQuality(seq, r.qual, minQ, offset)
         seq = m.seq
         out.masked = m.masked
         out.maskQ = minQ
       }
+      out.typeSeq = seq // with gaps as written: the type is judged on this, so gaps never look like N
       if (gaps) {
-        out.unknown = unknownRuns(seq)
-        out.seq = gaps === 'remove' ? seq.replace(/[-.]/g, '') : seq.replace(/[-.]/g, 'N')
+        // masked bases keep their place, so only the Ns and gaps that were pasted can move a frame
+        out.unknown = unknownRuns(unmasked)
+        out.seq = gaps === 'remove' ? seq.replace(/[-.]/g, '') : gaps === 'keep' ? seq : seq.replace(/[-.]/g, 'N')
+        if (gaps === 'remove' && out.seq.length !== seq.length) {
+          // where each kept base sits in the pasted record, for positions reported back to the user
+          out.keep = []
+          for (let k = 0; k < seq.length; k++) if (seq[k] !== '-' && seq[k] !== '.') out.keep.push(k)
+        }
       } else out.seq = seq
       return out
     })
@@ -49,8 +61,47 @@ const FIELD_LABELS = {
 
 const pctOf = (n, total) => (total ? `${fmt((n / total) * 100, 2)}%` : '0%')
 
+/** Quality along one read. A long read is shown as the mean and lowest Q of each stretch. */
+function QualityChart({ r }) {
+  const data = useMemo(() => qualitySeries(r.qual, r.quality.offset), [r.qual, r.quality.offset])
+  if (!data) return null
+  const { points, binSize } = data
+  const binned = binSize > 1
+  const series = binned
+    ? [
+      { name: 'Mean Q', cls: 's1', points: points.map((p) => ({ x: p.x, y: p.mean, from: p.from, to: p.to })) },
+      { name: 'Lowest Q', cls: 's2', points: points.map((p) => ({ x: p.x, y: p.min })) },
+    ]
+    : [{ name: 'Q', cls: 's1', points: points.map((p) => ({ x: p.x, y: p.min, from: p.from, to: p.to })) }]
+  const top = Math.max(40, Math.ceil(Math.max(...points.map((p) => (binned ? p.mean : p.min)), r.maskQ ?? 0) / 10) * 10)
+  return (
+    <>
+      <LineChart
+        label={`Quality along this read, ${r.quality.length} bases${binned ? `, ${binSize} bases per point` : ''}`}
+        series={series}
+        yDomain={[0, top]}
+        xLabel="Position (bases)"
+        yLabel="Phred Q"
+        fmtY={(v) => String(Math.round(v))}
+        fmtRead={(v) => String(Math.round(v * 10) / 10)}
+        hlines={r.maskQ ? [{ y: r.maskQ, label: `masked below Q${r.maskQ}` }] : []}
+        describeX={(p) => (p.from === p.to ? `Base ${p.from}` : `Bases ${p.from.toLocaleString('en-US')}–${p.to.toLocaleString('en-US')}`)}
+      />
+      <div className="field-hint">
+        Quality of this read, base by base.{binned ? ` Each point covers ${binSize.toLocaleString('en-US')} bases: the mean is taken over error rates, the lowest is the worst base.` : ''}
+      </div>
+    </>
+  )
+}
+
+/** The quality plot of a FASTQ record, for the end of a record's results. Nothing for FASTA or a record with no quality. */
+export function QualityPlot({ r, open = false }) {
+  if (!r.qual || !r.quality) return null
+  return <Plot title="Quality along the read" defaultOpen={open}><QualityChart r={r} /></Plot>
+}
+
 /**
- * What the pasted record says about itself: header fields (Guppy and Dorado write run, channel, flow cell, model...),
+ * What the pasted record says about itself: header fields (run, channel, flow cell, model... as basecallers write them),
  * FASTQ quality, and unknown bases. Renders nothing when there is nothing to say.
  */
 export function ReadInfo({ r }) {
@@ -58,7 +109,10 @@ export function ReadInfo({ r }) {
   const u = r.unknown
   const fields = r.fields ?? []
   const parts = []
-  if (q) parts.push(`${q.length.toLocaleString('en-US')} bases · mean Q ${fmt(q.meanQ, 3)} · ${fmt(q.ge10 * 100, 3)}% of bases at Q10 or better · lowest Q ${q.min}`)
+  if (q) {
+    parts.push(`${q.length.toLocaleString('en-US')} bases · mean Q ${fmt(q.meanQ, 3)} (from error rates) · ${fmt(q.ge10 * 100, 3)}% of bases at Q10 or better · lowest Q ${q.min}`)
+    if (q.offset === 64) parts.push('Qualities read as Phred+64 (no character below @).')
+  }
   if (r.maskQ) {
     parts.push(r.masked
       ? `${r.masked.toLocaleString('en-US')} bases below Q${r.maskQ} were masked as N (${pctOf(r.masked, r.originalLength)} of the read).`

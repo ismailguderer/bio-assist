@@ -48,7 +48,7 @@ export default function NucleicMoles() {
           <div className="result-value" style={{ fontSize: 18 }}>
             {fmt(res.mass)} {s.massUnit} = {fmt(res.moles)} {s.molesUnit} = {fmt(res.copies, 3)} copies
           </div>
-          <div className="result-note">MW {fmt(res.mw / 1000)} kDa (NEB formula for {s.molecule})</div>
+          <div className="result-note">MW {fmt(res.mw / 1000)} kDa (average for {s.molecule} of this length)</div>
         </Result>
       )}
       <Toolbar><ShareButton toolKey="nucleic" state={s} /><ClearButton onClick={reset} /></Toolbar>

@@ -49,10 +49,11 @@ export const fmtInt = (n) => (Number.isFinite(n) ? Math.round(n).toLocaleString(
 /** Rows of cells -> tab-separated text. */
 export const tsv = (rows) => rows.map((r) => r.join('\t')).join('\n')
 
-/** Renders the "(…)" parts of a label without text-transform. */
+/** Renders the "(…)" parts of a label, and "{…}" parts without their braces, without text-transform. */
 export function Units({ children }) {
-  return String(children).split(/(\([^)]*\))/).map((part, i) =>
-    part.startsWith('(') ? <span key={i} className="nocase">{part}</span> : part)
+  return String(children).split(/(\([^)]*\)|\{[^}]*\})/).map((part, i) =>
+    part.startsWith('(') ? <span key={i} className="nocase">{part}</span>
+      : part.startsWith('{') ? <span key={i} className="nocase">{part.slice(1, -1)}</span> : part)
 }
 
 /** Builds links between tools; ToolHost provides the variant for the current page. */
@@ -178,6 +179,7 @@ export function Chips({ label, values, onPick, suffix = '' }) {
 
 /** Text field for numbers with an optional unit picker: segmented up to 4 units, dropdown above. */
 export function NumField({ label, value, onChange, unit, units, onUnit, placeholder, hint, presets, presetSuffix }) {
+  const plain = String(label).replace(/[{}]/g, '')
   const id = useId()
   return (
     <div className="field">
@@ -195,14 +197,14 @@ export function NumField({ label, value, onChange, unit, units, onUnit, placehol
           placeholder={placeholder}
           onChange={(e) => onChange(e.target.value)}
         />
-        {units && units.length <= 4 && <Seg label={`${label} unit`} value={unit} options={units} onChange={onUnit} compact />}
+        {units && units.length <= 4 && <Seg label={`${plain} unit`} value={unit} options={units} onChange={onUnit} compact />}
         {units && units.length > 4 && (
-          <select className="select unit" aria-label={`${label} unit`} value={unit} onChange={(e) => onUnit(e.target.value)}>
+          <select className="select unit" aria-label={`${plain} unit`} value={unit} onChange={(e) => onUnit(e.target.value)}>
             {units.map((u) => <option key={u}>{u}</option>)}
           </select>
         )}
       </div>
-      {presets && <Chips label={`${label} presets`} values={presets} onPick={onChange} suffix={presetSuffix} />}
+      {presets && <Chips label={`${plain} presets`} values={presets} onPick={onChange} suffix={presetSuffix} />}
       {hint && <div className="field-hint">{hint}</div>}
       {commaNote(value) && <div className="field-hint" role="status">{commaNote(value)}</div>}
     </div>
@@ -233,7 +235,7 @@ export function TextAreaField({ label, value, onChange, placeholder, hint, rows 
   )
 }
 
-export function SelectField({ label, value, onChange, options }) {
+export function SelectField({ label, value, onChange, options, hint }) {
   const id = useId()
   return (
     <div className="field">
@@ -243,6 +245,7 @@ export function SelectField({ label, value, onChange, options }) {
           ? <option key={o}>{o}</option>
           : <option key={o.value} value={o.value}>{o.label}</option>))}
       </select>
+      {hint && <div className="field-hint">{hint}</div>}
     </div>
   )
 }
@@ -280,6 +283,16 @@ export function MultiSegField({ label, values, options, onToggle, actions = [] }
 /** Result area; screen readers announce changes. */
 export function Result({ children, style }) {
   return <div className="result-box" role="status" aria-live="polite" style={style}>{children}</div>
+}
+
+/** A reference that opens its paper through the DOI, in a new tab. */
+export function Doi({ doi, children }) {
+  return <Ref href={`https://doi.org/${doi}`}>{children}</Ref>
+}
+
+/** A link to a reference page, in a new tab. */
+export function Ref({ href, children }) {
+  return <a className="ref" href={href} target="_blank" rel="noopener noreferrer">{children}</a>
 }
 
 /** Hint, warning or error shown where the result would be. kind: hint | warn | error */

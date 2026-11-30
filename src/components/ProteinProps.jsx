@@ -1,9 +1,11 @@
-import { TextAreaField, SegField, NumField, Msg, Result, Toolbar, ClearButton, ShareButton, usePersist, parseNum, fmt, fmtInt } from '../shared'
-import { detectType, proteinProps, netCharge, toThreeLetter, fromThreeLetter, AMINO, THREE } from '../seq'
-import { useRecords, RecordNotices, RecordHead, SeqBlock, OpenIn } from '../seqparts'
+import { useMemo } from 'react'
+import { TextAreaField, SegField, NumField, Msg, Doi, Result, Toolbar, ClearButton, ShareButton, usePersist, parseNum, fmt, fmtInt } from '../shared'
+import { detectType, proteinProps, netCharge, hydropathySeries, chargeCurve, toThreeLetter, fromThreeLetter, AMINO, THREE } from '../seq'
+import { Plot, LineChart } from '../charts'
+import { useRecords, RecordNotices, RecordHead, OPEN_PLOTS, SeqBlock, OpenIn } from '../seqparts'
 
-const INITIAL = { text: '', notation: 'one', ph: '7.4', cystines: 'no', a280: '' }
-const CHOICES = { notation: ['one', 'three'], cystines: ['no', 'yes'] }
+const INITIAL = { text: '', notation: 'one', ph: '7.4', cystines: 'no', a280: '', win: '9' }
+const CHOICES = { notation: ['one', 'three'], cystines: ['no', 'yes'], win: ['7', '9', '19'] }
 
 function Composition({ counts, length }) {
   const half = AMINO.length / 2
@@ -30,6 +32,49 @@ function Composition({ counts, length }) {
   )
 }
 
+/** Kyte–Doolittle hydropathy in a sliding window. */
+function HydropathyChart({ seq, win }) {
+  const pts = useMemo(() => hydropathySeries(seq, win), [seq, win])
+  if (!pts.length) return <Msg>A window of {win} needs at least {win} amino acids.</Msg>
+  const half = (win - 1) / 2
+  const sampled = pts.length > 1 && pts[1].x - pts[0].x > 1
+  return (
+    <>
+      <LineChart
+        label={`Kyte-Doolittle hydropathy along the protein, window of ${win}`}
+        series={[{ name: 'Hydropathy', cls: 's1', points: pts }]}
+        xLabel="Residue (centre of window)"
+        yLabel="Kyte–Doolittle"
+        fmtRead={(v) => (Math.round(v * 100) / 100).toFixed(2)}
+        hlines={win === 19 ? [{ y: 1.6, label: '1.6' }] : []}
+        describeX={(p) => `Residues ${p.x - half}–${p.x + half}`}
+      />
+      <div className="field-hint">
+        Positive is hydrophobic, negative is hydrophilic. Each point is the mean <Doi doi="10.1016/0022-2836(82)90515-0">Kyte–Doolittle</Doi> value of {win} residues, placed at the centre of the window; positions count the 20 amino acids only. Over a window of 19, a stretch above 1.6 suggests a membrane-spanning helix.{sampled && ' A long sequence is sampled at regular steps.'}
+      </div>
+    </>
+  )
+}
+
+/** Net charge against pH, with the pI and the chosen pH marked. */
+function ChargeChart({ counts, pI, ph }) {
+  const pts = useMemo(() => chargeCurve(counts), [counts])
+  return (
+    <LineChart
+      label={`Net charge of the protein from pH 0 to 14, isoelectric point ${pI.toFixed(2)}`}
+      series={[{ name: 'Net charge', cls: 's1', points: pts }]}
+      xDomain={[0, 14]}
+      xLabel="pH"
+      yLabel="Net charge"
+      fmtX={String}
+      fmtRead={(v) => (Math.round(v * 100) / 100).toFixed(2)}
+      hlines={[{ y: 0 }]}
+      vlines={[{ x: pI, label: `pI ${pI.toFixed(2)}` }, ...(ph === null ? [] : [{ x: ph, label: `pH ${fmt(ph)}` }])]}
+      describeX={(p) => `pH ${p.x.toFixed(1)}`}
+    />
+  )
+}
+
 export default function ProteinProps() {
   const [s, set, reset] = usePersist('protein', INITIAL, CHOICES)
   const { records, hidden, tooLong } = useRecords(s.text)
@@ -39,7 +84,7 @@ export default function ProteinProps() {
   const three = s.notation === 'three'
 
   const rows = tooLong ? [] : records.map((r) => {
-    const parsed = three ? fromThreeLetter(r.seq) : { seq: r.seq.toUpperCase().replace(/[-*]/g, ''), bad: [] }
+    const parsed = three ? fromThreeLetter(r.seq) : { seq: r.seq.toUpperCase().replace(/[-*.]/g, ''), bad: [] }
     return { ...r, seq: parsed.seq, bad: parsed.bad, error: parsed.error, type: three ? 'protein' : detectType(r.seq), props: proteinProps(parsed.seq) }
   })
   const extOf = (p) => (s.cystines === 'yes' ? p.extOxidised : p.extReduced)
@@ -62,6 +107,7 @@ export default function ProteinProps() {
         <SegField label="Cysteines (for ε₂₈₀)" value={s.cystines} options={[{ value: 'no', label: 'Reduced' }, { value: 'yes', label: 'Disulfides' }]} onChange={(v) => set({ cystines: v })} />
       </div>
       {s.ph.trim() !== '' && !phOk && <Msg kind="error">pH must be a number from 0 to 14.</Msg>}
+      <SegField label="Hydropathy Plot Window (residues)" value={s.win} options={[{ value: '7', label: '7' }, { value: '9', label: '9' }, { value: '19', label: '19' }]} onChange={(v) => set({ win: v })} />
 
       {rows.length === 0 && !tooLong && <Msg>Paste a protein to get its mass, isoelectric point, charge and extinction coefficient.</Msg>}
       <RecordNotices hidden={hidden} tooLong={tooLong} />
@@ -73,7 +119,7 @@ export default function ProteinProps() {
             <RecordHead index={i} name={r.name}>{(p ? p.length : 0).toLocaleString('en-US')} aa</RecordHead>
             {r.error && <Msg kind="error">{r.error}</Msg>}
             {r.bad.length > 0 && <Msg kind="warn">Not a three-letter amino acid code: {r.bad.join(' ')}.</Msg>}
-            {!three && r.type !== 'protein' && <Msg kind="warn">This looks like DNA or RNA. Use Translate &amp; ORFs to get the protein first.</Msg>}
+            {!three && r.type !== 'protein' && r.type !== 'empty' && <Msg kind="warn">This looks like DNA or RNA. Use Translate &amp; ORFs to get the protein first.</Msg>}
             {!p && !r.bad.length && !r.error && <Msg kind="error">No amino acids found in this sequence.</Msg>}
             {p && (
               <>
@@ -104,6 +150,12 @@ export default function ProteinProps() {
               </>
             )}
             {p && !three && <Toolbar><OpenIn toolId="translate" label="Back-translate to DNA" text={r.seq} extra={{ mode: 'back' }} /></Toolbar>}
+            {p && (
+              <>
+                <Plot title="Hydropathy along the sequence" defaultOpen={rows.length <= OPEN_PLOTS}><HydropathyChart seq={r.seq} win={Number(s.win)} /></Plot>
+                <Plot title="Net charge against pH" defaultOpen={rows.length <= OPEN_PLOTS}><ChargeChart counts={p.counts} pI={p.pI} ph={phOk ? ph : null} /></Plot>
+              </>
+            )}
           </div>
         )
       })}
@@ -124,7 +176,7 @@ export default function ProteinProps() {
         </>
       )}
 
-      <div className="field-hint">pI and charge use one common set of pK values (N-terminus 7.5, C-terminus 3.55, Asp 4.05, Glu 4.45, His 5.98, Cys 9.0, Tyr 10.0, Lys 10.0, Arg 12.0), so they can differ from other tools by a few tenths. Mass is the average mass of the unmodified chain. ε₂₈₀ follows Pace et al. 1995.</div>
+      <div className="field-hint">pI and charge use the pK values of Bjellqvist et al. (<Doi doi="10.1002/elps.11501401163">1993</Doi>, <Doi doi="10.1002/elps.1150150171">1994</Doi>), measured in 8–9.8 M urea and the same wherever the residue sits (N-terminus 7.5, C-terminus 3.55, Asp 4.05, Glu 4.45, His 5.98, Cys 9.0, Tyr 10.0, Lys 10.0, Arg 12.0), so they can differ from other tools by a few tenths. Mass is the average mass of the unmodified chain. ε₂₈₀ follows <Doi doi="10.1002/pro.5560041120">Pace et al. 1995</Doi>.</div>
       <Toolbar>
         <ShareButton toolKey="protein" state={s} />
         <ClearButton onClick={reset} label="Reset" />

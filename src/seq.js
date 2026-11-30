@@ -33,18 +33,43 @@ function parseFasta(lines) {
   return records
 }
 
-/** FASTQ: @header, sequence, + line, quality. The quality may start with @, so its length (not its first character) ends it. */
+/** FASTQ: @header, sequence, + line, quality. The quality may start with @ or +, so its length (not its first character) ends it. */
 function parseFastq(lines) {
   const records = []
+  const isPlus = (l) => (l ?? '').trimStart().startsWith('+')
+  /**
+   * Is line `at` the header of a whole record: a sequence, a + line, and a quality of the same length? Only a full match
+   * counts, so a quality line that merely starts with @ is not mistaken for one.
+   */
+  const startsRecord = (at) => {
+    if (!(lines[at] ?? '').trimStart().startsWith('@')) return false
+    let j = at + 1, len = 0
+    while (j < lines.length && !isPlus(lines[j]) && !lines[j].trimStart().startsWith('@')) len += lines[j++].replace(/[\s\d]/g, '').length
+    if (!isPlus(lines[j])) return false
+    let q = 0
+    for (j++; j < lines.length && q < len; j++) q += lines[j].trim().length
+    return len > 0 && q === len
+  }
   let i = 0
   while (i < lines.length) {
-    if (!lines[i].startsWith('@')) { i++; continue }
-    const header = lines[i++].slice(1).trim()
+    // parseRecords trims leading spaces before choosing FASTQ, so a header may be indented here too
+    if (!lines[i].trimStart().startsWith('@')) { i++; continue }
+    const header = lines[i++].trimStart().slice(1).trim()
     let seq = ''
-    while (i < lines.length && !lines[i].startsWith('+')) seq += lines[i++].replace(/[\s\d]/g, '')
-    i++ // the + line
+    // a sequence never holds @, so a header there means this record has no + line
+    while (i < lines.length && !isPlus(lines[i]) && !lines[i].trimStart().startsWith('@')) seq += lines[i++].replace(/[\s\d]/g, '')
     let qual = ''
-    while (i < lines.length && qual.length < seq.length) qual += lines[i++].trim()
+    if (isPlus(lines[i])) {
+      i++ // the + line
+      while (i < lines.length && qual.length < seq.length) {
+        // a short or missing quality line must not swallow the next record
+        if (startsRecord(i)) break
+        const q = lines[i].trim()
+        if (qual.length > 0 && qual.length + q.length > seq.length) break
+        qual += q
+        i++
+      }
+    }
     const info = headerInfo(header, true)
     const rec = { name: info.id, seq, format: 'fastq', fields: info.fields, description: info.description }
     if (qual.length === seq.length) rec.qual = qual
@@ -56,8 +81,8 @@ function parseFastq(lines) {
 
 /**
  * Pieces of a header line: the id (first word), `key=value` and SAM-style `tag:type:value` words as `fields`, and
- * whatever else as `description`. Fields count only when every word after the id is one (as in Guppy and Dorado
- * headers); free text such as a UniProt title with OS=Homo sapiens stays a description.
+ * whatever else as `description`. Fields count only when every word after the id is one (as basecallers write
+ * them); free text such as a protein title with OS=Homo sapiens stays a description.
  */
 export function headerInfo(header, fastq = false) {
   const words = header.trim().split(/\s+/).filter(Boolean)
@@ -74,29 +99,72 @@ export function headerInfo(header, fastq = false) {
   return { id, fields, description: '' }
 }
 
-/** Phred+33 quality string -> { length, meanQ, min, ge10 }; meanQ averages the error probabilities, not the Q values. */
-export function qualityStats(qual) {
+/** Phred quality string (+33, or +64 when it looks like it) -> { length, meanQ, min, ge10, offset }; meanQ averages the error probabilities, not the Q values. */
+export function qualityStats(qual, offset = phredOffset(qual)) {
   if (!qual) return null
   let err = 0, min = 93, good = 0
   for (let i = 0; i < qual.length; i++) {
-    const q = qual.charCodeAt(i) - 33
+    const q = qual.charCodeAt(i) - offset
     if (q < 0 || q > 93) return null
     err += 10 ** (-q / 10)
     if (q < min) min = q
     if (q >= 10) good++
   }
-  return { length: qual.length, meanQ: -10 * Math.log10(err / qual.length), min, ge10: good / qual.length }
+  return { length: qual.length, meanQ: -10 * Math.log10(err / qual.length), min, ge10: good / qual.length, offset }
+}
+
+/**
+ * 33 (the usual) or 64 (older files), judged on every quality string of a file together. Characters below @ exist only
+ * in Phred+33, so quality strings with none of them, reaching above J (the top of the usual range) but not above j (the
+ * top of the older one), are read as Phred+64. A short, all-high Phred+33 read stays 33. Takes a string or a list of them.
+ */
+export function phredOffset(quals) {
+  if (!quals) return 33
+  let min = 255, max = 0
+  for (const qual of typeof quals === 'string' ? [quals] : quals) {
+    if (!qual) continue
+    for (let i = 0; i < qual.length; i++) {
+      const c = qual.charCodeAt(i)
+      if (c < min) min = c
+      if (c > max) max = c
+    }
+  }
+  return min >= 64 && max > 74 && max <= 106 ? 64 : 33
 }
 
 /** Replace the bases whose quality is below `minQ` with N. Returns { seq, masked }; needs a quality string as long as the sequence. */
-export function maskLowQuality(seq, qual, minQ) {
+export function maskLowQuality(seq, qual, minQ, offset = phredOffset(qual)) {
   if (!qual || qual.length !== seq.length || !(minQ > 0)) return { seq, masked: 0 }
   let out = ''
   let masked = 0
   for (let i = 0; i < seq.length; i++) {
-    if (qual.charCodeAt(i) - 33 < minQ) { out += 'N'; masked++ } else out += seq[i]
+    if (qual.charCodeAt(i) - offset < minQ) { out += 'N'; masked++ } else out += seq[i]
   }
   return { seq: out, masked }
+}
+
+/**
+ * Quality along one read for a plot: at most `maxPoints` points, each a run of `binSize` bases (1 when the read is short
+ * enough). `mean` averages error probabilities, as meanQ does; `min` is the lowest Q in the run. x is the run's centre,
+ * 1-based. Null when the quality string is empty or not valid.
+ */
+export function qualitySeries(qual, offset = phredOffset(qual), maxPoints = 600) {
+  if (!qual) return null
+  const n = qual.length
+  const binSize = Math.max(1, Math.ceil(n / maxPoints))
+  const points = []
+  for (let from = 0; from < n; from += binSize) {
+    const to = Math.min(n, from + binSize)
+    let err = 0, min = 93
+    for (let i = from; i < to; i++) {
+      const q = qual.charCodeAt(i) - offset
+      if (q < 0 || q > 93) return null
+      err += 10 ** (-q / 10)
+      if (q < min) min = q
+    }
+    points.push({ x: (from + 1 + to) / 2, from: from + 1, to, mean: -10 * Math.log10(err / (to - from)), min })
+  }
+  return { points, binSize }
 }
 
 /** Stretches of unknown bases (N, - or .): 1-based positions, and the counts of N and of gap characters. */
@@ -108,7 +176,7 @@ export function unknownRuns(seq) {
     n += nn
     gaps += m[0].length - nn
     longest = Math.max(longest, m[0].length)
-    runs.push({ start: m.index + 1, end: m.index + m[0].length, len: m[0].length, gap: nn === 0 })
+    runs.push({ start: m.index + 1, end: m.index + m[0].length, len: m[0].length, gap: nn === 0, ns: nn, gaps: m[0].length - nn })
   }
   return { runs, n, gaps, total: n + gaps, longest }
 }
@@ -116,10 +184,19 @@ export function unknownRuns(seq) {
 /**
  * Unknown stretches whose length is not a multiple of 3 can shift the reading frame after them: an N run stands
  * for as many bases as it says only if the sequencer or assembler knew, and removing a gap changes the length for
- * certain. Single Ns are routine in basecalls and skipped.
+ * certain. Single Ns are routine in basecalls and skipped. Each risk carries `count`, the number of bases that may
+ * be off (the gap characters removed, or the Ns written).
  */
 export function frameRisks(runs, gapMode) {
-  return runs.filter((r) => r.len % 3 !== 0 && ((gapMode === 'remove' && r.gap) || r.len >= 4))
+  const risks = []
+  for (const r of runs) {
+    if (gapMode === 'remove' && r.gaps % 3 !== 0) risks.push({ ...r, count: r.gaps }) // the frame moves by the gap characters removed
+    else {
+      const unknown = gapMode === 'n' ? r.len : r.ns // the N positions that stay (gaps count as N only when turned into N)
+      if (unknown >= 4 && unknown % 3 !== 0) risks.push({ ...r, count: unknown })
+    }
+  }
+  return risks
 }
 
 const NT = 'ACGTUNRYKMSWBDHV'
@@ -130,22 +207,25 @@ const NT = 'ACGTUNRYKMSWBDHV'
  * (DYKDDDDK) or 6×His fits the code set entirely. Real DNA is mostly plain A, C, G, T, U (N counts too),
  * which also keeps degenerate primers like 515F (GTGYCAGCMGCCGCGGTAA) on the nucleotide side.
  * Nucleic acid also shows at least two of A, C, G, T/U (a Gly-Ser linker such as GGGGSGGGGS does not),
- * except poly-A, poly-T and poly-U. A mix of U and T counts as whichever is more common; the tools then
+ * except poly-A, poly-T and poly-U, and strings of eight or more that are at least half N with no other letter than A, C, G, T, U. A mix of U and T counts as whichever is more common; the tools then
  * flag the odd letters.
  */
 export function detectType(seq) {
   const s = seq.toUpperCase().replace(/[-*.]/g, '')
   if (!s) return 'empty'
-  let nt = 0, plain = 0, u = 0, t = 0
+  let nt = 0, plain = 0, u = 0, t = 0, n = 0
   const bases = new Set()
   for (const c of s) {
     if (NT.includes(c)) nt++
     if ('ACGTUN'.includes(c)) plain++
+    if (c === 'N') n++
     if (c === 'U') u++
     if (c === 'T') t++
     if ('ACGTU'.includes(c)) bases.add(c === 'U' ? 'T' : c)
   }
-  const nucleic = nt / s.length >= 0.9 && plain / s.length >= 0.5 && (bases.size >= 2 || /^[ATU]{8,}$/.test(s))
+  // a long read that is mostly N and otherwise A, C, G, T or U (heavily masked) has too few real bases to count, but is not a peptide
+  const nHeavy = s.length >= 8 && n / s.length >= 0.5 && plain === s.length
+  const nucleic = nt / s.length >= 0.9 && plain / s.length >= 0.5 && (bases.size >= 2 || /^[ATU]{8,}$/.test(s) || nHeavy)
   if (nucleic) return u > t ? 'rna' : 'dna'
   return 'protein'
 }
@@ -154,7 +234,7 @@ export const TYPE_NAME = { dna: 'DNA', rna: 'RNA', protein: 'Protein', empty: '�
 
 /** Characters that do not belong to the given type; returns the unique offenders. */
 export function invalidChars(seq, type) {
-  const ok = type === 'protein' ? 'ACDEFGHIKLMNPQRSTVWYXBZJUO*-' : type === 'rna' ? NT.replace('T', '') + '-' : NT.replace('U', '') + '-'
+  const ok = type === 'protein' ? 'ACDEFGHIKLMNPQRSTVWYXBZJUO*-.' : type === 'rna' ? NT.replace('T', '') + '-.' : NT.replace('U', '') + '-.'
   return [...new Set([...seq.toUpperCase()].filter((c) => !ok.includes(c)))]
 }
 
@@ -176,20 +256,46 @@ export const reverseComplement = (seq, rna = false) => reverse(complement(seq, r
 export const toRna = (seq) => seq.toUpperCase().replace(/T/g, 'U')
 export const toDna = (seq) => seq.toUpperCase().replace(/U/g, 'T')
 
-/** G+C share of the A, C, G, T/U bases; ambiguity codes are left out. Null when there are none. */
+/** G+C share: S (G or C) counts as GC, W (A or T) as not, other ambiguity codes are left out. Null when there are none. */
 export function gcContent(seq) {
   let gc = 0, n = 0
   for (const c of seq.toUpperCase()) {
-    if ('GC'.includes(c)) { gc++; n++ } else if ('ATU'.includes(c)) n++
+    if ('GCS'.includes(c)) { gc++; n++ } else if ('ATUW'.includes(c)) n++
   }
   return n ? gc / n : null
+}
+
+/**
+ * G+C share (percent) in windows of `win` bases along the sequence, counted as gcContent does (N and other ambiguity
+ * codes are left out). A window with fewer than half of its bases countable is a gap (y null). At most `maxPoints`
+ * windows; x is the window's centre, 1-based. Empty when the sequence is shorter than one window.
+ */
+export function gcWindows(seq, win, maxPoints = 600) {
+  const s = seq.toUpperCase()
+  const n = s.length
+  if (!(win >= 1) || n < win) return []
+  const gcSum = new Int32Array(n + 1), allSum = new Int32Array(n + 1)
+  for (let i = 0; i < n; i++) {
+    const c = s[i]
+    const isGc = 'GCS'.includes(c), isAt = 'ATUW'.includes(c)
+    gcSum[i + 1] = gcSum[i] + (isGc ? 1 : 0)
+    allSum[i + 1] = allSum[i] + (isGc || isAt ? 1 : 0)
+  }
+  const starts = n - win + 1
+  const step = Math.max(1, Math.ceil(starts / maxPoints))
+  const out = []
+  for (let a = 0; a < starts; a += step) {
+    const known = allSum[a + win] - allSum[a]
+    out.push({ x: a + (win + 1) / 2, from: a + 1, to: a + win, y: known * 2 >= win ? ((gcSum[a + win] - gcSum[a]) / known) * 100 : null })
+  }
+  return out
 }
 
 export function baseCounts(seq) {
   const counts = { A: 0, C: 0, G: 0, T: 0, U: 0, other: 0 }
   for (const c of seq.toUpperCase()) {
     if (c in counts) counts[c]++
-    else if (c !== '-') counts.other++
+    else if (c !== '-' && c !== '.') counts.other++
   }
   return counts
 }
@@ -205,24 +311,81 @@ export function wrap(seq, width) {
 // ── Genetic codes ────────────────────────────────────────────────────────────
 
 const BASES = 'TCAG'
-const STD = 'FFLLSSSSYY**CC*WLLLLPPPPHHQQRRRRIIIMTTTTNNKKSSRRVVVVAAAADDEEGGGG' // NCBI order: first, second, third base over T C A G
+/**
+ * The NCBI genetic codes (https://www.ncbi.nlm.nih.gov/Taxonomy/Utils/wprintgc.cgi), one row per table:
+ * [id, name, amino acid of each of the 64 codons, start marks]. Codons run TTT, TTC, TTA, TTG, TCT... (first, second and
+ * third base each over T C A G); `*` is a stop, and `M` under the start marks is a codon that can start translation.
+ */
+const NCBI_CODES = [
+  ['1', 'Standard', 'FFLLSSSSYY**CC*WLLLLPPPPHHQQRRRRIIIMTTTTNNKKSSRRVVVVAAAADDEEGGGG',
+    '---M------**--*----M---------------M----------------------------'],
+  ['2', 'Vertebrate Mitochondrial', 'FFLLSSSSYY**CCWWLLLLPPPPHHQQRRRRIIMMTTTTNNKKSS**VVVVAAAADDEEGGGG',
+    '----------**--------------------MMMM----------**---M------------'],
+  ['3', 'Yeast Mitochondrial', 'FFLLSSSSYY**CCWWTTTTPPPPHHQQRRRRIIMMTTTTNNKKSSRRVVVVAAAADDEEGGGG',
+    '----------**----------------------MM---------------M------------'],
+  ['4', 'Mold, Protozoan, Coelenterate Mitochondrial; Mycoplasma/Spiroplasma', 'FFLLSSSSYY**CCWWLLLLPPPPHHQQRRRRIIIMTTTTNNKKSSRRVVVVAAAADDEEGGGG',
+    '--MM------**-------M------------MMMM---------------M------------'],
+  ['5', 'Invertebrate Mitochondrial', 'FFLLSSSSYY**CCWWLLLLPPPPHHQQRRRRIIMMTTTTNNKKSSSSVVVVAAAADDEEGGGG',
+    '---M------**--------------------MMMM---------------M------------'],
+  ['6', 'Ciliate, Dasycladacean and Hexamita Nuclear', 'FFLLSSSSYYQQCC*WLLLLPPPPHHQQRRRRIIIMTTTTNNKKSSRRVVVVAAAADDEEGGGG',
+    '--------------*--------------------M----------------------------'],
+  ['9', 'Echinoderm and Flatworm Mitochondrial', 'FFLLSSSSYY**CCWWLLLLPPPPHHQQRRRRIIIMTTTTNNNKSSSSVVVVAAAADDEEGGGG',
+    '----------**-----------------------M---------------M------------'],
+  ['10', 'Euplotid Nuclear', 'FFLLSSSSYY**CCCWLLLLPPPPHHQQRRRRIIIMTTTTNNKKSSRRVVVVAAAADDEEGGGG',
+    '----------**-----------------------M----------------------------'],
+  ['11', 'Bacterial, Archaeal and Plant Plastid', 'FFLLSSSSYY**CC*WLLLLPPPPHHQQRRRRIIIMTTTTNNKKSSRRVVVVAAAADDEEGGGG',
+    '---M------**--*----M------------MMMM---------------M------------'],
+  ['12', 'Alternative Yeast Nuclear', 'FFLLSSSSYY**CC*WLLLSPPPPHHQQRRRRIIIMTTTTNNKKSSRRVVVVAAAADDEEGGGG',
+    '----------**--*----M---------------M----------------------------'],
+  ['13', 'Ascidian Mitochondrial', 'FFLLSSSSYY**CCWWLLLLPPPPHHQQRRRRIIMMTTTTNNKKSSGGVVVVAAAADDEEGGGG',
+    '---M------**----------------------MM---------------M------------'],
+  ['14', 'Alternative Flatworm Mitochondrial', 'FFLLSSSSYYY*CCWWLLLLPPPPHHQQRRRRIIIMTTTTNNNKSSSSVVVVAAAADDEEGGGG',
+    '-----------*-----------------------M----------------------------'],
+  ['15', 'Blepharisma Nuclear', 'FFLLSSSSYY*QCC*WLLLLPPPPHHQQRRRRIIIMTTTTNNKKSSRRVVVVAAAADDEEGGGG',
+    '----------*---*--------------------M----------------------------'],
+  ['16', 'Chlorophycean Mitochondrial', 'FFLLSSSSYY*LCC*WLLLLPPPPHHQQRRRRIIIMTTTTNNKKSSRRVVVVAAAADDEEGGGG',
+    '----------*---*--------------------M----------------------------'],
+  ['21', 'Trematode Mitochondrial', 'FFLLSSSSYY**CCWWLLLLPPPPHHQQRRRRIIMMTTTTNNNKSSSSVVVVAAAADDEEGGGG',
+    '----------**-----------------------M---------------M------------'],
+  ['22', 'Scenedesmus obliquus Mitochondrial', 'FFLLSS*SYY*LCC*WLLLLPPPPHHQQRRRRIIIMTTTTNNKKSSRRVVVVAAAADDEEGGGG',
+    '------*---*---*--------------------M----------------------------'],
+  ['23', 'Thraustochytrium Mitochondrial', 'FF*LSSSSYY**CC*WLLLLPPPPHHQQRRRRIIIMTTTTNNKKSSRRVVVVAAAADDEEGGGG',
+    '--*-------**--*-----------------M--M---------------M------------'],
+  ['24', 'Rhabdopleuridae Mitochondrial', 'FFLLSSSSYY**CCWWLLLLPPPPHHQQRRRRIIIMTTTTNNKKSSSKVVVVAAAADDEEGGGG',
+    '---M------**-------M---------------M---------------M------------'],
+  ['25', 'Candidate Division SR1 and Gracilibacteria', 'FFLLSSSSYY**CCGWLLLLPPPPHHQQRRRRIIIMTTTTNNKKSSRRVVVVAAAADDEEGGGG',
+    '---M------**-----------------------M---------------M------------'],
+  ['26', 'Pachysolen tannophilus Nuclear', 'FFLLSSSSYY**CC*WLLLAPPPPHHQQRRRRIIIMTTTTNNKKSSRRVVVVAAAADDEEGGGG',
+    '----------**--*----M---------------M----------------------------'],
+  ['27', 'Karyorelict Nuclear', 'FFLLSSSSYYQQCCWWLLLLPPPPHHQQRRRRIIIMTTTTNNKKSSRRVVVVAAAADDEEGGGG',
+    '--------------*--------------------M----------------------------'],
+  ['28', 'Condylostoma Nuclear', 'FFLLSSSSYYQQCCWWLLLLPPPPHHQQRRRRIIIMTTTTNNKKSSRRVVVVAAAADDEEGGGG',
+    '----------**--*--------------------M----------------------------'],
+  ['29', 'Mesodinium Nuclear', 'FFLLSSSSYYYYCC*WLLLLPPPPHHQQRRRRIIIMTTTTNNKKSSRRVVVVAAAADDEEGGGG',
+    '--------------*--------------------M----------------------------'],
+  ['30', 'Peritrich Nuclear', 'FFLLSSSSYYEECC*WLLLLPPPPHHQQRRRRIIIMTTTTNNKKSSRRVVVVAAAADDEEGGGG',
+    '--------------*--------------------M----------------------------'],
+  ['31', 'Blastocrithidia Nuclear', 'FFLLSSSSYYEECCWWLLLLPPPPHHQQRRRRIIIMTTTTNNKKSSRRVVVVAAAADDEEGGGG',
+    '----------**-----------------------M----------------------------'],
+  ['32', 'Balanophoraceae Plastid', 'FFLLSSSSYY*WCC*WLLLLPPPPHHQQRRRRIIIMTTTTNNKKSSRRVVVVAAAADDEEGGGG',
+    '---M------*---*----M------------MMMM---------------M------------'],
+  ['33', 'Cephalodiscidae Mitochondrial UAA-Tyr', 'FFLLSSSSYYY*CCWWLLLLPPPPHHQQRRRRIIIMTTTTNNKKSSSKVVVVAAAADDEEGGGG',
+    '---M-------*-------M---------------M---------------M------------'],
+]
 
-function table(id, name, changes = {}, starts = ['ATG']) {
+function table(id, name, aas, marks) {
   const codons = {}
+  const starts = []
   let i = 0
-  for (const a of BASES) for (const b of BASES) for (const c of BASES) codons[a + b + c] = STD[i++]
-  Object.assign(codons, changes)
-  return { id, name, codons, starts }
+  for (const a of BASES) for (const b of BASES) for (const c of BASES) {
+    codons[a + b + c] = aas[i]
+    if (marks[i] === 'M') starts.push(a + b + c)
+    i++
+  }
+  return { id, name, codons, starts: [...starts.filter((c) => c === 'ATG'), ...starts.filter((c) => c !== 'ATG')] }
 }
 
-export const CODE_TABLES = [
-  table('1', 'Standard', {}, ['ATG', 'TTG', 'CTG']),
-  table('2', 'Vertebrate mitochondrial', { AGA: '*', AGG: '*', ATA: 'M', TGA: 'W' }, ['ATG', 'ATT', 'ATC', 'ATA', 'GTG']),
-  table('3', 'Yeast mitochondrial', { ATA: 'M', CTT: 'T', CTC: 'T', CTA: 'T', CTG: 'T', TGA: 'W' }, ['ATG', 'ATA']),
-  table('4', 'Mold, protozoan, mycoplasma', { TGA: 'W' }, ['ATG', 'TTA', 'TTG', 'CTG', 'ATT', 'ATC', 'ATA', 'GTG']),
-  table('5', 'Invertebrate mitochondrial', { AGA: 'S', AGG: 'S', ATA: 'M', TGA: 'W' }, ['ATG', 'TTG', 'ATT', 'ATC', 'ATA', 'GTG']),
-  table('11', 'Bacterial, archaeal, plant plastid', {}, ['ATG', 'TTG', 'CTG', 'ATT', 'ATC', 'ATA', 'GTG']),
-]
+export const CODE_TABLES = NCBI_CODES.map((row) => table(...row))
 /** A built-in table by NCBI id, or a table object itself (a custom code) passed through unchanged. */
 export const codeTable = (id) => (id && typeof id === 'object' ? id : CODE_TABLES.find((t) => t.id === id) ?? CODE_TABLES[0])
 
@@ -286,6 +449,7 @@ export function parseCustomCode(text) {
 function codonAa(codons, codon, cache) {
   const hit = codons[codon]
   if (hit) return hit
+  if (/^[-.]{3}$/.test(codon)) return '-' // a whole codon of gaps (gaps kept) stays a gap
   if (cache.has(codon)) return cache.get(codon)
   let aa = 'X'
   const sets = [...codon].map((c) => IUPAC_SETS[c])
@@ -347,7 +511,9 @@ export function findOrfs(dna, tableId = '1', { minAa = 30, start = 'atg' } = {})
   }
   function push(strand, f, from, to, stop) {
     const s = strand === '+' ? fwd : rc
-    const protein = translate(s.slice(from, to), tableId)
+    let protein = translate(s.slice(from, to), tableId)
+    // a start codon of the table (TTG, CTG...) is translated as the initiator Met
+    if (start === 'table' && protein) protein = 'M' + protein.slice(1)
     const aa = stop ? protein.length - 1 : protein.length
     if (aa < minAa) return
     const [a, b] = strand === '+' ? [from + 1, to] : [n - to + 1, n - from]
@@ -389,7 +555,7 @@ function expand(code) {
 
 // ── Protein ──────────────────────────────────────────────────────────────────
 
-/** Average residue masses (Da), as used by ExPASy. */
+/** Average residue masses (Da). */
 const RESIDUE = {
   G: 57.0519, A: 71.0788, S: 87.0782, P: 97.1167, V: 99.1326, T: 101.1051, C: 103.1388, L: 113.1594, I: 113.1594,
   N: 114.1038, D: 115.0886, Q: 128.1307, K: 128.1741, E: 129.1155, M: 131.1926, H: 137.1411, F: 147.1766, R: 156.1875,
@@ -418,7 +584,7 @@ export function composition(protein) {
   return { counts, skipped, length: AMINO.split('').reduce((n, a) => n + counts[a], 0) }
 }
 
-/** pK values: N-terminus 7.5, C-terminus 3.55, D 4.05, E 4.45, H 5.98, C 9.0, Y 10.0, K 10.0, R 12.0. */
+/** pK values of Bjellqvist et al. 1993 and 1994. The 1994 paper's separate values for particular N-terminal residues are not used. */
 const PK = { nterm: 7.5, cterm: 3.55, D: 4.05, E: 4.45, H: 5.98, C: 9.0, Y: 10.0, K: 10.0, R: 12.0 }
 
 /** Net charge at `ph` by Henderson–Hasselbalch. */
@@ -437,6 +603,34 @@ export function isoelectricPoint(counts) {
     if (netCharge(counts, mid) > 0) lo = mid; else hi = mid
   }
   return (lo + hi) / 2
+}
+
+/**
+ * Kyte–Doolittle hydropathy along a protein: the mean over a window of `win` residues (odd, equal weights), set at the
+ * window's centre; only full windows. Positions count the 20 amino acids only (stops, X and gaps are left out, as in the
+ * composition). At most `maxPoints` windows, sampled at regular steps. Empty when there are fewer residues than the window.
+ */
+export function hydropathySeries(seq, win = 9, maxPoints = 600) {
+  const w = Math.max(1, Math.floor(win) | 1)
+  const res = [...seq.toUpperCase()].filter((c) => c in HYDRO)
+  if (res.length < w) return []
+  const sum = new Float64Array(res.length + 1)
+  for (let i = 0; i < res.length; i++) sum[i + 1] = sum[i] + HYDRO[res[i]]
+  const windows = res.length - w + 1
+  const step = Math.max(1, Math.ceil(windows / maxPoints))
+  const out = []
+  for (let a = 0; a < windows; a += step) out.push({ x: a + (w + 1) / 2, y: (sum[a + w] - sum[a]) / w })
+  return out
+}
+
+/** Net charge against pH from 0 to 14, with the same pK values as netCharge. */
+export function chargeCurve(counts, step = 0.1) {
+  const out = []
+  for (let k = 0; k * step <= 14 + 1e-9; k++) {
+    const ph = Math.round(k * step * 1e6) / 1e6
+    out.push({ x: ph, y: netCharge(counts, ph) })
+  }
+  return out
 }
 
 /** Everything the Protein Properties tool shows for one sequence. Stops and unknown letters are ignored (and counted). */
@@ -494,11 +688,25 @@ const INIT_GC = [0.1, -2.8]
 const INIT_AT = [2.3, 4.1]
 const R = 1.987
 
+/** Fitted parameters a to g of the Mg²⁺ correction, Table 2 of Owczarzy et al. 2008 (K⁻¹). */
+const MG_PARAMS = { a: 3.92e-5, b: -9.11e-6, c: 6.26e-5, d: 1.42e-5, e: -4.82e-4, f: 5.25e-4, g: 8.31e-5 }
+/** Association constant of Mg²⁺ with dNTPs (M⁻¹). */
+const MG_DNTP_KA = 3e4
+
+/** Free Mg²⁺ (mM): total minus dNTPs, or from the binding equilibrium once dNTPs reach 80% of the Mg²⁺. */
+function freeMagnesium(mg, dntp) {
+  if (dntp < 0.8 * mg) return mg - dntp
+  const b = MG_DNTP_KA * (dntp - mg) + 1
+  return (-b + Math.sqrt(b * b + 4 * MG_DNTP_KA * mg)) / (2 * MG_DNTP_KA)
+}
+
 /**
- * Melting temperature (°C). Nearest-neighbour (SantaLucia 1998) with a sodium correction;
- * `oligoNm` is the strand concentration, `naMm` the monovalent salt. Needs A, C, G, T only.
+ * Melting temperature (°C). Nearest-neighbour (SantaLucia 1998) with the sodium correction of Owczarzy et al. 2004 and, where
+ * Mg²⁺ dominates, that of Owczarzy et al. 2008. `oligoNm` is the strand concentration, `naMm` the monovalent salt,
+ * `mgMm` and `dntpMm` the total Mg²⁺ and dNTPs. `target` 'template': the oligo far exceeds its target (PCR, sequencing);
+ * 'oligo': a complementary oligo at the same concentration. Needs A, C, G, T only.
  */
-export function tmNearestNeighbour(seq, { naMm = 50, oligoNm = 250 } = {}) {
+export function tmNearestNeighbour(seq, { naMm = 50, oligoNm = 250, mgMm = 0, dntpMm = 0, target = 'template' } = {}) {
   const s = toDna(seq)
   if (s.length < 2 || /[^ACGT]/.test(s)) return null
   let dH = 0, dS = 0
@@ -509,12 +717,27 @@ export function tmNearestNeighbour(seq, { naMm = 50, oligoNm = 250 } = {}) {
   }
   const selfComp = s === reverseComplement(s)
   if (selfComp) dS += -1.4
-  dS += 0.368 * (s.length - 1) * Math.log(naMm / 1000)
   const ct = oligoNm * 1e-9
-  return (dH * 1000) / (dS + R * Math.log(selfComp ? ct : ct / 4)) - 273.15
+  const k = selfComp || target === 'template' ? ct : ct / 2
+  const inv1M = 1 / ((dH * 1000) / (dS + R * Math.log(k)))
+  const gc = [...s].filter((c) => 'GC'.includes(c)).length
+  const fGC = gc / s.length
+  const mon = naMm / 1000
+  const mg = mgMm > 0 ? freeMagnesium(mgMm, dntpMm) / 1000 : 0
+  const ratio = mon > 0 ? Math.sqrt(mg) / mon : Infinity
+  if (!(mg > 0) || ratio < 0.22) {
+    const lnMon = Math.log(mon)
+    return 1 / (inv1M + (4.29 * fGC - 3.95) * 1e-5 * lnMon + 9.40e-6 * lnMon ** 2) - 273.15
+  }
+  const lnMg = Math.log(mg), lnMon = Math.log(mon)
+  const m = MG_PARAMS
+  const a = ratio >= 6 ? m.a : 3.92e-5 * (0.843 - 0.352 * Math.sqrt(mon) * lnMon)
+  const d = ratio >= 6 ? m.d : 1.42e-5 * (1.279 - 4.03e-3 * lnMon - 8.03e-3 * lnMon ** 2)
+  const g = ratio >= 6 ? m.g : 8.31e-5 * (0.486 - 0.258 * lnMon + 5.25e-3 * lnMon ** 3)
+  return 1 / (inv1M + a + m.b * lnMg + fGC * (m.c + d * lnMg) + (m.e + m.f * lnMg + g * lnMg ** 2) / (2 * (s.length - 1))) - 273.15
 }
 
-/** Quick estimates: Wallace rule under 14 nt, GC-content formula from 14 nt. */
+/** Quick estimates: 2 °C per A/T plus 4 °C per G/C under 14 nt, a GC-content formula from 14 nt. */
 export function tmBasic(seq) {
   const s = toDna(seq)
   if (!s || /[^ACGT]/.test(s)) return null

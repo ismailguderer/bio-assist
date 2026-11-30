@@ -1,13 +1,14 @@
 import { useMemo } from 'react'
-import { TextAreaField, SegField, SelectField, NumField, Msg, Toolbar, ClearButton, ShareButton, CopyButton, usePersist, parseNum, fmtInt } from '../shared'
+import { TextAreaField, SegField, SelectField, NumField, Msg, Ref, Toolbar, ClearButton, ShareButton, CopyButton, usePersist, parseNum, fmtInt } from '../shared'
 import { detectType, invalidChars, sixFrames, findOrfs, backTranslate, CODE_TABLES, codeTable, parseCustomCode, formatCode, frameRisks } from '../seq'
-import { useRecords, RecordNotices, RecordHead, ReadInfo, SeqBlock, OpenIn, fasta } from '../seqparts'
+import { Plot, OrfMap } from '../charts'
+import { useRecords, RecordNotices, RecordHead, ReadInfo, QualityPlot, OPEN_PLOTS, SeqBlock, OpenIn, fasta } from '../seqparts'
 
 const INITIAL = { text: '', mode: 'translate', type: 'auto', gaps: 'n', minQ: '', table: '1', custom: '', frames: '1', stop: 'show', minAa: '30', start: 'atg', width: '60' }
 const CHOICES = {
   mode: ['translate', 'back'],
   type: ['auto', 'dna', 'rna'],
-  gaps: ['n', 'remove'],
+  gaps: ['n', 'keep', 'remove'],
   table: [...CODE_TABLES.map((t) => t.id), 'custom'],
   frames: ['1', '3', '6'],
   stop: ['show', 'cut'],
@@ -16,10 +17,12 @@ const CHOICES = {
 }
 const ORF_ROWS = 100
 
-function Orfs({ seq, table, minAa, start }) {
+function Orfs({ seq, table, minAa, start, keep, total, unknown, open }) {
   const orfs = useMemo(() => findOrfs(seq, table, { minAa, start }), [seq, table, minAa, start])
   if (!orfs.length) return <Msg>No open reading frames of {minAa} amino acids or more{start === 'atg' ? ' that start with ATG' : ''}. Try a lower minimum or another start rule.</Msg>
   const shown = orfs.slice(0, ORF_ROWS)
+  // with gaps removed the ORFs are found on the shorter sequence; report them where they sit in the pasted one
+  const at = (p) => (keep ? keep[p - 1] + 1 : p)
   return (
     <div>
       <table className="table">
@@ -30,7 +33,7 @@ function Orfs({ seq, table, minAa, start }) {
           {shown.map((o, i) => (
             <tr key={i}>
               <td>{o.frame}</td>
-              <td>{o.strand === '+' ? `${fmtInt(o.start)}–${fmtInt(o.end)}` : `complement(${fmtInt(o.start)}–${fmtInt(o.end)})`}</td>
+              <td>{o.strand === '+' ? `${fmtInt(at(o.start))}–${fmtInt(at(o.end))}` : `complement(${fmtInt(at(o.start))}–${fmtInt(at(o.end))})`}</td>
               <td>{o.aa} aa{!o.stop && ' (no stop)'}</td>
               <td className="seq-peek">{o.protein.slice(0, 12)}{o.protein.length > 12 && '…'}</td>
               <td><CopyButton text={o.protein} label="Copy" /></td>
@@ -38,6 +41,9 @@ function Orfs({ seq, table, minAa, start }) {
           ))}
         </tbody>
       </table>
+      <Plot title="ORF map" defaultOpen={open}>
+        <OrfMap label={`Map of ${shown.length} open reading frames in six frames`} total={total} orfs={shown} at={at} unknown={unknown} />
+      </Plot>
       {orfs.length > ORF_ROWS && <Msg kind="warn">Showing the {ORF_ROWS} longest of {orfs.length} reading frames. Raise the minimum length to narrow them.</Msg>}
     </div>
   )
@@ -60,7 +66,7 @@ export default function Translate() {
   const blocked = isCustom && !custom.table
   const back = s.mode === 'back'
   // a name with no sequence is empty whatever type is forced
-  const typeOf = (r) => (!r.seq ? 'empty' : s.type === 'auto' ? detectType(r.seq) : s.type)
+  const typeOf = (r) => (!r.seq ? 'empty' : s.type === 'auto' ? detectType(r.typeSeq) : s.type)
   const nucleic = (r) => ['dna', 'rna'].includes(typeOf(r))
   // translating a long sequence takes a moment: redo it only when the text, the type or the code changes
   const allFrames = useMemo(
@@ -85,7 +91,16 @@ export default function Translate() {
         placeholder={back ? 'MSELAMKLVV' : 'ATGAGTGAACTAGCTATGAAA\nor FASTA (>name) or FASTQ (@name, bases, +, qualities)'}
         hint="One or many sequences as FASTQ, FASTA or bare text. FASTQ headers and qualities appear in a summary."
       />
-      <SelectField label="Genetic code" value={s.table} onChange={(v) => set({ table: v })} options={[...CODE_TABLES.map((c) => ({ value: c.id, label: `NCBI table ${c.id}: ${c.name}` })), { value: 'custom', label: 'Custom…' }]} />
+      <SelectField
+        label="Genetic code"
+        value={s.table}
+        onChange={(v) => set({ table: v })}
+        options={[...CODE_TABLES.map((c) => ({ value: c.id, label: `NCBI table ${c.id}: ${c.name}` })), { value: 'custom', label: 'Custom…' }]}
+        hint={<>
+          All tables are from NCBI's <Ref href="https://www.ncbi.nlm.nih.gov/Taxonomy/Utils/wprintgc.cgi">The Genetic Codes</Ref> (last updated by NCBI September 2024, checked November 2026).
+          {!isCustom && !Object.values(t.codons).includes('*') && ' In this code the usual stop codons can also code for an amino acid, and the table gives that amino acid, so no stop is marked.'}
+        </>}
+      />
       {isCustom && (
         <div className="seq-custom">
           <SelectField label="Fill From" value="" onChange={(v) => v && set({ custom: formatCode(v) })} options={[{ value: '', label: 'Choose a code to start from…' }, ...CODE_TABLES.map((c) => ({ value: c.id, label: `NCBI table ${c.id}: ${c.name}` }))]} />
@@ -116,7 +131,7 @@ export default function Translate() {
       )}
       {qBad && <Msg kind="error">The quality threshold must be a number from 1 to 93.</Msg>}
       {!back && (
-        <SegField label="Gaps (- and .)" value={s.gaps} options={[{ value: 'n', label: 'As N' }, { value: 'remove', label: 'Remove' }]} onChange={(v) => set({ gaps: v })} />
+        <SegField label="Gaps (- and .)" value={s.gaps} options={[{ value: 'n', label: 'As N' }, { value: 'keep', label: 'Keep' }, { value: 'remove', label: 'Remove' }]} onChange={(v) => set({ gaps: v })} />
       )}
       {!back && (
         <div className="grid-2">
@@ -143,17 +158,17 @@ export default function Translate() {
         if (!back && type === 'protein') {
           return (
             <div key={i} className="seq-rec">
-              <RecordHead index={i} name={r.name}>{r.seq.length} letters</RecordHead>
-              <ReadInfo r={r} />
+              <RecordHead index={i} name={r.name}>{r.typeSeq.replace(/[-.]/g, '').length} letters</RecordHead>
+              <ReadInfo r={{ ...r, unknown: null }} />
               <Msg kind="warn">This looks like a protein, not DNA or RNA. Switch the direction to Protein → DNA to back-translate it, or set the type above to DNA or RNA to translate it anyway.</Msg>
             </div>
           )
         }
         if (back) {
-          const clean = r.seq.replace(/[*-]/g, '')
+          const clean = r.seq.replace(/[-.]/g, '') // * stays: a stop gets TRR
           const bt = backTranslate(clean, t)
           // letters with no codon (X, B, Z, J, U, O) and anything that is not a letter code both become NNN
-          const noCodon = [...new Set([...invalidChars(r.seq, 'protein'), ...bt.unknown])]
+          const noCodon = [...new Set([...invalidChars(clean, 'protein'), ...bt.unknown])]
           return (
             <div key={i} className="seq-rec">
               <RecordHead index={i} name={r.name}>{clean.length} aa → {clean.length * 3} nt</RecordHead>
@@ -172,7 +187,7 @@ export default function Translate() {
           )
         }
         // translation reads U as T, so both are fine here; only other letters turn a codon into X
-        const bad = [...new Set([...r.seq.toUpperCase()].filter((c) => !'ACGTURYKMSWBDHVN-'.includes(c)))]
+        const bad = [...new Set([...r.seq.toUpperCase()].filter((c) => !'ACGTURYKMSWBDHVN-.'.includes(c)))]
         const bothTU = /T/i.test(r.seq) && /U/i.test(r.seq)
         const risks = frameRisks(r.unknown?.runs ?? [], s.gaps)
         const wanted = s.frames === '1' ? ['+1'] : s.frames === '3' ? ['+1', '+2', '+3'] : ['+1', '+2', '+3', '-1', '-2', '-3']
@@ -185,7 +200,7 @@ export default function Translate() {
             {bothTU && <Msg kind="warn">This sequence has both T and U. U is read as T.</Msg>}
             {risks.length > 0 && (
               <Msg kind="warn">
-                The reading frame may shift after {risks.slice(0, 4).map((x) => `${x.len > 1 ? `${x.start}–${x.end}` : x.start} (${x.len})`).join(', ')}{risks.length > 4 && ', …'}: a stretch of unknown bases whose length is not a multiple of 3.{' '}
+                The reading frame may shift after {risks.slice(0, 4).map((x) => `${x.len > 1 ? `${x.start}–${x.end}` : x.start} (${x.count})`).join(', ')}{risks.length > 4 && ', …'}: a stretch of unknown bases whose length is not a multiple of 3.{' '}
                 {s.gaps === 'remove' ? 'Removing gap characters shortens the read, so the frame after each one moves.' : 'If it stands for a different number of bases than the Ns written, every codon after it is read out of frame.'}
               </Msg>
             )}
@@ -200,8 +215,9 @@ export default function Translate() {
               <NumField label="Minimum Length (aa)" value={s.minAa} onChange={(v) => set({ minAa: v })} presets={[30, 50, 100, 300]} />
               <SegField label="Starts at" value={s.start} options={[{ value: 'atg', label: 'ATG' }, { value: 'table', label: 'Code starts' }, { value: 'any', label: 'Stop to stop' }]} onChange={(v) => set({ start: v })} />
             </div>
-            {!minOk ? <Msg kind="error">Minimum length must be a number of 1 or more.</Msg> : <Orfs seq={r.seq} table={t} minAa={minAa} start={s.start} />}
-            <div className="field-hint">Both strands. Positions are 1-based on the sequence you pasted; “complement” frames read the other strand. Code starts: {t.starts.join(', ')}.</div>
+            {!minOk ? <Msg kind="error">Minimum length must be a number of 1 or more.</Msg> : <Orfs seq={r.seq} table={t} minAa={minAa} start={s.start} keep={r.keep} total={r.typeSeq.length} unknown={r.unknown?.runs ?? []} open={records.length <= OPEN_PLOTS} />}
+            <div className="field-hint">Both strands. Positions are 1-based on the sequence you pasted; “complement” frames read the other strand. Length counts amino acids, not the stop. Code starts: {t.starts.join(', ')}.</div>
+            <QualityPlot r={r} open={records.length <= OPEN_PLOTS} />
           </div>
         )
       })}

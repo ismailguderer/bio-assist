@@ -38,7 +38,7 @@ export const REAGENTS = [
   { name: 'β-Mercaptoethanol', pct: 99, density: 1.114, mw: 78.13 },
 ]
 
-/** Nucleic acid molecular weight from length (NEBioCalculator formulas). */
+/** Nucleic acid molecular weight (g/mol) from length: a mean residue mass per base or base pair plus a constant for the ends. */
 export const NUCLEIC = {
   dsDNA: { unit: 'bp', mw: (n) => n * 617.96 + 36.04, length: (mw) => (mw - 36.04) / 617.96 },
   ssDNA: { unit: 'nt', mw: (n) => n * 308.97 + 18.02, length: (mw) => (mw - 18.02) / 308.97 },

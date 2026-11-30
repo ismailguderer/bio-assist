@@ -79,7 +79,7 @@ function Size({ s, set }) {
         <Result>
           {fmt(res.length)} {m.unit} ≈ {fmt(res.kda)} kDa = {fmt(res.kda / 1000)} MDa
           <div className="result-note">
-            {s.molecule === 'Protein' ? `Average ${PROTEIN_DA_PER_AA} Da per amino acid` : 'NEB formula for an average sequence'}
+            {s.molecule === 'Protein' ? `Average ${PROTEIN_DA_PER_AA} Da per amino acid` : `Average mass per ${m.unit === 'bp' ? 'base pair' : 'base'}, plus the ends`}
           </div>
         </Result>
       )}
