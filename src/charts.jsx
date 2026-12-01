@@ -174,6 +174,7 @@ const OM = { l: 34, r: 14, t: 8, b: 26 }
 export function OrfMap({ total, orfs, at = (p) => p, unknown = [], label }) {
   const [ref, width] = useWidth()
   const [hot, setHot] = useState(null)
+  const [kb, setKb] = useState(false) // arrow keys in use: only then does the readout announce itself
   const W = Math.max(width, 240)
   const iw = W - OM.l - OM.r
   const laneY = (i) => OM.t + i * (LANE_H + LANE_GAP) + (i >= 3 ? GROUP_GAP - LANE_GAP : 0)
@@ -182,11 +183,23 @@ export function OrfMap({ total, orfs, at = (p) => p, unknown = [], label }) {
   const sx = (p) => OM.l + ((p - 1) / Math.max(1, total)) * iw
   const xTicks = niceTicks(1, total, Math.max(2, Math.floor(iw / 60)), true, true).ticks
   const cur = orfs.includes(hot) ? hot : null // the list may change under the pointer
+  // the keyboard walks the bars from the left end of the sequence to the right, longer first where two start together
+  const sorted = [...orfs].sort((p, q) => at(p.start) - at(q.start) || q.aa - p.aa)
+  const key = (e) => {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key) || sorted.length === 0) return
+    e.preventDefault()
+    setKb(true)
+    const i = sorted.indexOf(cur)
+    const next = e.key === 'Home' ? 0 : e.key === 'End' ? sorted.length - 1
+      : i < 0 ? 0 : Math.min(sorted.length - 1, Math.max(0, i + (e.key === 'ArrowRight' ? 1 : -1)))
+    setHot(sorted[next])
+  }
   return (
     <figure className="chart">
       <div ref={ref}>
         {width > 0 && (
-          <svg width={W} height={height} viewBox={`0 0 ${W} ${height}`} role="img" aria-label={label}>
+          <svg width={W} height={height} viewBox={`0 0 ${W} ${height}`} role="img" aria-label={`${label}. The arrow keys step through them from left to right.`} tabIndex={0}
+            onKeyDown={key} onFocus={(e) => { if (e.currentTarget.matches(':focus-visible')) setHot((h) => h ?? sorted[0] ?? null) }} onBlur={() => setHot(null)}>
             {LANES.map((f, i) => (
               <g key={f}>
                 <text className="chart-tick" x={OM.l - 6} y={laneY(i) + LANE_H / 2 + 4} textAnchor="end">{f}</text>
@@ -201,7 +214,7 @@ export function OrfMap({ total, orfs, at = (p) => p, unknown = [], label }) {
               const x = sx(a)
               return (
                 <rect key={i} className={`chart-orf${o.stop ? '' : ' open'}${cur === o ? ' hot' : ''}`} x={x} y={laneY(LANES.indexOf(o.frame))} width={Math.max(2, sx(b + 1) - x)} height={LANE_H} rx={3}
-                  onPointerEnter={() => setHot(o)} onPointerLeave={(e) => { if (e.pointerType !== 'touch') setHot(null) }} />
+                  onPointerEnter={() => { setKb(false); setHot(o) }} onPointerLeave={(e) => { if (e.pointerType !== 'touch') setHot(null) }} />
               )
             })}
             <line className="chart-axis" x1={OM.l} x2={OM.l + iw} y1={plotBottom + 4} y2={plotBottom + 4} />
@@ -216,13 +229,13 @@ export function OrfMap({ total, orfs, at = (p) => p, unknown = [], label }) {
         <li><span className="chart-key orf open" aria-hidden="true" />ORF with no stop (runs off the end)</li>
         {unknown.length > 0 && <li><span className="chart-key unknown" aria-hidden="true" />Unknown bases (N, gaps)</li>}
       </ul>
-      <figcaption className="chart-readout" aria-live="polite">
+      <figcaption className="chart-readout" aria-live={kb ? 'polite' : 'off'}>
         {cur ? (
           <>
             <span><strong>{cur.frame}</strong> {cur.strand === '+' ? `${group(at(cur.start))}–${group(at(cur.end))}` : `complement(${group(at(cur.start))}–${group(at(cur.end))})`}</span>
             <span><strong>{cur.aa}</strong> <span className="chart-readname">aa{!cur.stop && ', no stop'}</span></span>
           </>
-        ) : <span className="chart-readname">Hover or touch a bar to read it; the table above lists every one.</span>}
+        ) : <span className="chart-readname">Hover or touch a bar, or focus the map and use the arrow keys; the table above lists every one.</span>}
       </figcaption>
     </figure>
   )

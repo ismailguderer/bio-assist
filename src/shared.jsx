@@ -62,7 +62,7 @@ export const ToolContext = createContext({
 })
 export const useToolLink = () => useContext(ToolContext).hrefFor
 
-/** Longest state (as JSON) that is kept in localStorage between visits. */
+/** Longest text field (in characters) kept in localStorage between visits. A longer one is saved as empty, the other fields still are. */
 const PERSIST_MAX = 100_000
 
 /** List fields that travel in share links (the other lists are saved data that stays in the browser). */
@@ -120,9 +120,11 @@ export function usePersist(key, initial, choices = {}) {
   useEffect(() => {
     if (held) return
     try {
-      const json = JSON.stringify(state)
-      // a huge pasted sequence would fill the browser's storage quota, which the whole site shares
-      if (json.length <= PERSIST_MAX) localStorage.setItem(`ba:${key}`, json)
+      // a huge pasted sequence would fill the browser's storage quota, which the whole site shares: keep the settings,
+      // drop the text (an older, smaller text must not come back in its place either)
+      const slim = {}
+      for (const [k, v] of Object.entries(state)) slim[k] = typeof v === 'string' && v.length > PERSIST_MAX ? '' : v
+      localStorage.setItem(`ba:${key}`, JSON.stringify(slim))
     } catch {}
   }, [key, state, held])
   useEffect(() => {
@@ -204,9 +206,14 @@ export function NumField({ label, value, onChange, unit, units, onUnit, placehol
           </select>
         )}
       </div>
-      {presets && <Chips label={`${plain} presets`} values={presets} onPick={onChange} suffix={presetSuffix} />}
-      {hint && <div className="field-hint">{hint}</div>}
-      {commaNote(value) && <div className="field-hint" role="status">{commaNote(value)}</div>}
+      {/* one element for everything under the input, so a field has three parts (label, input, tail) that side-by-side fields can share rows for */}
+      {(presets || hint || commaNote(value)) && (
+        <div className="field-tail">
+          {presets && <Chips label={`${plain} presets`} values={presets} onPick={onChange} suffix={presetSuffix} />}
+          {hint && <div className="field-hint">{hint}</div>}
+          {commaNote(value) && <div className="field-hint" role="status">{commaNote(value)}</div>}
+        </div>
+      )}
     </div>
   )
 }

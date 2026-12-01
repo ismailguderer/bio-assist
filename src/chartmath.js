@@ -14,7 +14,8 @@ export function niceTicks(lo, hi, count = 5, exact = false, integer = false) {
   const first = exact ? Math.ceil(lo / step - 1e-9) : Math.floor(lo / step + 1e-9)
   const last = exact ? Math.floor(hi / step + 1e-9) : Math.ceil(hi / step - 1e-9)
   const ticks = []
-  for (let k = first; k <= last; k++) ticks.push(Math.round(k * step * 1e9) / 1e9)
+  // + 0 turns a -0 (from ceil of a tiny negative) into 0, which toLocaleString would otherwise print as "-0"
+  for (let k = first; k <= last; k++) ticks.push(Math.round(k * step * 1e9) / 1e9 + 0)
   return exact ? { ticks, lo, hi } : { ticks, lo: ticks[0], hi: ticks[ticks.length - 1] }
 }
 

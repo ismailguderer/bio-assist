@@ -27,6 +27,7 @@ Inputs accept decimal commas and carry units. Values are kept in the browser bet
 ```bash
 npm install
 npm run dev
+npm test    # unit tests for the sequence maths
 ```
 
 ## How It Is Published

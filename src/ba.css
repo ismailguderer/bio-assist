@@ -218,6 +218,17 @@
   grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
 }
 
+/* Fields side by side share rows for their label, input and tail (presets, hints), so a label that wraps to two lines in
+   one column does not push its input out of line with the next one. Without subgrid they simply sit at the top. */
+@supports (grid-template-rows: subgrid) {
+  .ba .grid-2 > .field,
+  .ba .grid-3 > .field {
+    display: grid;
+    grid-template-rows: subgrid;
+    grid-row: span 3;
+    align-content: start;
+  }
+}
 /* ── Segmented control ── */
 .ba .seg {
   display: flex;
@@ -418,6 +429,23 @@
   margin-top: 12px;
 }
 
+/* On a phone the buttons of a toolbar fill each row, so a toolbar that wraps ends in a straight edge instead of a ragged one. */
+@media (max-width: 30rem) {
+  .ba .toolbar > .btn {
+    flex: 1 1 auto;
+    justify-content: center;
+    text-align: center;
+  }
+}
+
+/* A crowded toolbar (three or more buttons) also wraps on a small tablet, so it fills its rows up to 45rem. */
+@media (max-width: 45rem) {
+  .ba .toolbar:has(> :nth-child(3)) > .btn {
+    flex: 1 1 auto;
+    justify-content: center;
+    text-align: center;
+  }
+}
 .ba .btn {
   display: inline-flex;
   align-items: center;

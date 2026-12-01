@@ -4,11 +4,12 @@ import { detectType, invalidChars, sixFrames, findOrfs, backTranslate, CODE_TABL
 import { Plot, OrfMap } from '../charts'
 import { useRecords, RecordNotices, RecordHead, ReadInfo, QualityPlot, OPEN_PLOTS, SeqBlock, OpenIn, fasta } from '../seqparts'
 
-const INITIAL = { text: '', mode: 'translate', type: 'auto', gaps: 'n', minQ: '', table: '1', custom: '', frames: '1', stop: 'show', minAa: '30', start: 'atg', width: '60' }
+const INITIAL = { text: '', mode: 'translate', type: 'auto', gaps: 'n', minQ: '', phred: 'auto', table: '1', custom: '', frames: '1', stop: 'show', minAa: '30', start: 'atg', width: '60' }
 const CHOICES = {
   mode: ['translate', 'back'],
   type: ['auto', 'dna', 'rna'],
   gaps: ['n', 'keep', 'remove'],
+  phred: ['auto', '33', '64'],
   table: [...CODE_TABLES.map((t) => t.id), 'custom'],
   frames: ['1', '3', '6'],
   stop: ['show', 'cut'],
@@ -55,7 +56,7 @@ export default function Translate() {
   const qNum = parseNum(s.minQ)
   const qBad = s.minQ.trim() !== '' && (qNum === null || Number.isNaN(qNum) || qNum <= 0 || qNum > 93)
   const isFastq = /^\s*@/.test(s.text) && s.mode !== 'back'
-  const { records, hidden, tooLong } = useRecords(s.text, s.mode === 'back' ? null : s.gaps, isFastq && !qBad && qNum > 0 ? qNum : null)
+  const { records, hidden, tooLong } = useRecords(s.text, s.mode === 'back' ? null : s.gaps, isFastq && !qBad && qNum > 0 ? qNum : null, s.phred)
   const width = Number(s.width)
   const minAa = parseNum(s.minAa)
   const minOk = minAa !== null && !Number.isNaN(minAa) && minAa >= 1
@@ -121,15 +122,18 @@ export default function Translate() {
         <SegField label="Type" value={s.type} options={[{ value: 'auto', label: 'Auto' }, { value: 'dna', label: 'DNA' }, { value: 'rna', label: 'RNA' }]} onChange={(v) => set({ type: v })} />
       )}
       {isFastq && (
-        <NumField
-          label="Mask Bases Below Q (FASTQ)"
-          value={s.minQ}
-          onChange={(v) => set({ minQ: v })}
-          presets={[7, 10, 15, 20]}
-          hint="Bases with a quality below this become N before anything else. Leave empty to keep every base."
-        />
+        <>
+          <SegField label="Quality Encoding (FASTQ)" value={s.phred} options={[{ value: 'auto', label: 'Auto' }, { value: '33', label: 'Phred+33' }, { value: '64', label: 'Phred+64' }]} onChange={(v) => set({ phred: v })} />
+          <NumField
+            label="Mask Bases Below Q (FASTQ)"
+            value={s.minQ}
+            onChange={(v) => set({ minQ: v })}
+            presets={[7, 10, 15, 20]}
+            hint="Bases with a quality below this become N before anything else. Leave empty to keep every base."
+          />
+          {qBad && <Msg kind="error">The quality threshold must be a number from 1 to 93.</Msg>}
+        </>
       )}
-      {qBad && <Msg kind="error">The quality threshold must be a number from 1 to 93.</Msg>}
       {!back && (
         <SegField label="Gaps (- and .)" value={s.gaps} options={[{ value: 'n', label: 'As N' }, { value: 'keep', label: 'Keep' }, { value: 'remove', label: 'Remove' }]} onChange={(v) => set({ gaps: v })} />
       )}
@@ -190,6 +194,9 @@ export default function Translate() {
         const bad = [...new Set([...r.seq.toUpperCase()].filter((c) => !'ACGTURYKMSWBDHVN-.'.includes(c)))]
         const bothTU = /T/i.test(r.seq) && /U/i.test(r.seq)
         const risks = frameRisks(r.unknown?.runs ?? [], s.gaps)
+        const nRisks = risks.filter((x) => x.cause === 'n'), gapRisks = risks.filter((x) => x.cause === 'gap')
+        const place = (x) => `${x.len > 1 ? `${x.start}–${x.end}` : x.start} (${x.count})`
+        const list = (xs) => `${xs.slice(0, 4).map(place).join(', ')}${xs.length > 4 ? ', …' : ''}`
         const wanted = s.frames === '1' ? ['+1'] : s.frames === '3' ? ['+1', '+2', '+3'] : ['+1', '+2', '+3', '-1', '-2', '-3']
         const frames = allFrames[i].filter((f) => wanted.includes(f.frame)).map((f) => ({ ...f, protein: cut(f.protein) }))
         return (
@@ -198,10 +205,14 @@ export default function Translate() {
             <ReadInfo r={r} />
             {bad.length > 0 && <Msg kind="warn">Not valid in DNA or RNA: {bad.join(' ')}. Codons that contain them become X.</Msg>}
             {bothTU && <Msg kind="warn">This sequence has both T and U. U is read as T.</Msg>}
-            {risks.length > 0 && (
+            {nRisks.length > 0 && (
               <Msg kind="warn">
-                The reading frame may shift after {risks.slice(0, 4).map((x) => `${x.len > 1 ? `${x.start}–${x.end}` : x.start} (${x.count})`).join(', ')}{risks.length > 4 && ', …'}: a stretch of unknown bases whose length is not a multiple of 3.{' '}
-                {s.gaps === 'remove' ? 'Removing gap characters shortens the read, so the frame after each one moves.' : 'If it stands for a different number of bases than the Ns written, every codon after it is read out of frame.'}
+                The reading frame may shift after {list(nRisks)}: a stretch of unknown bases whose length is not a multiple of 3. If it stands for a different number of bases than the Ns written, every codon after it is read out of frame.
+              </Msg>
+            )}
+            {gapRisks.length > 0 && (
+              <Msg kind="warn">
+                Removing gap characters moves the reading frame after {list(gapRisks)}: the read gets shorter by a number of bases that is not a multiple of 3.
               </Msg>
             )}
             {frames.map((f) => (

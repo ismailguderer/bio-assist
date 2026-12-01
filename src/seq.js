@@ -185,16 +185,14 @@ export function unknownRuns(seq) {
  * Unknown stretches whose length is not a multiple of 3 can shift the reading frame after them: an N run stands
  * for as many bases as it says only if the sequencer or assembler knew, and removing a gap changes the length for
  * certain. Single Ns are routine in basecalls and skipped. Each risk carries `count`, the number of bases that may
- * be off (the gap characters removed, or the Ns written).
+ * be off, and `cause`: 'gap' (the gap characters removed) or 'n' (the Ns written). A run that mixes both can carry one of each.
  */
 export function frameRisks(runs, gapMode) {
   const risks = []
   for (const r of runs) {
-    if (gapMode === 'remove' && r.gaps % 3 !== 0) risks.push({ ...r, count: r.gaps }) // the frame moves by the gap characters removed
-    else {
-      const unknown = gapMode === 'n' ? r.len : r.ns // the N positions that stay (gaps count as N only when turned into N)
-      if (unknown >= 4 && unknown % 3 !== 0) risks.push({ ...r, count: unknown })
-    }
+    if (gapMode === 'remove' && r.gaps % 3 !== 0) risks.push({ ...r, cause: 'gap', count: r.gaps })
+    const unknown = gapMode === 'n' ? r.len : r.ns // the N positions that stay (gaps count as N only when turned into N)
+    if (unknown >= 4 && unknown % 3 !== 0) risks.push({ ...r, cause: 'n', count: unknown })
   }
   return risks
 }
@@ -690,11 +688,11 @@ const R = 1.987
 
 /** Fitted parameters a to g of the Mg²⁺ correction, Table 2 of Owczarzy et al. 2008 (K⁻¹). */
 const MG_PARAMS = { a: 3.92e-5, b: -9.11e-6, c: 6.26e-5, d: 1.42e-5, e: -4.82e-4, f: 5.25e-4, g: 8.31e-5 }
-/** Association constant of Mg²⁺ with dNTPs (M⁻¹). */
-const MG_DNTP_KA = 3e4
+/** Association constant of Mg²⁺ with dNTPs: 3·10⁴ M⁻¹, which is 30 per mM because freeMagnesium works in mM. */
+const MG_DNTP_KA = 30
 
 /** Free Mg²⁺ (mM): total minus dNTPs, or from the binding equilibrium once dNTPs reach 80% of the Mg²⁺. */
-function freeMagnesium(mg, dntp) {
+export function freeMagnesium(mg, dntp) {
   if (dntp < 0.8 * mg) return mg - dntp
   const b = MG_DNTP_KA * (dntp - mg) + 1
   return (-b + Math.sqrt(b * b + 4 * MG_DNTP_KA * mg)) / (2 * MG_DNTP_KA)

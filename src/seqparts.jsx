@@ -18,18 +18,23 @@ const LINK_CHARS = 3000
  * sequence alone (protein). Each record then carries `unknown` (stretches of N and gaps, found before any change)
  * and, for FASTQ, `quality` (read length, mean Q, share of bases at Q10 or better).
  * `minQ` (FASTQ only) turns bases below that quality into N before anything else; the record then has `masked`.
+ * `phred` is '33', '64' or 'auto' (judged from the file, which can misread short reads of uniformly high quality).
  */
-export function useRecords(text, gaps = null, minQ = null) {
+export function useRecords(text, gaps = null, minQ = null, phred = 'auto') {
   return useMemo(() => {
     const all = parseRecords(text)
-    const offset = phredOffset(all.map((r) => r.qual)) // one encoding for the whole file
+    // one encoding for the whole file
+    const offset = phred === '33' ? 33 : phred === '64' ? 64 : phredOffset(all.map((r) => r.qual))
     const total = all.reduce((n, r) => n + r.seq.length, 0)
     // statistics only for the records that are shown
     const records = all.slice(0, MAX_RECORDS).map((r) => {
-      const out = { ...r, quality: qualityStats(r.qual, offset), originalLength: r.seq.length }
+      const out = { ...r, quality: qualityStats(r.qual, offset), originalLength: r.seq.length, phredForced: phred !== 'auto' }
+      // a character outside the encoding (below the offset, or above Q93) makes the string unreadable: say so, and do not
+      // mask on it, since every base would look like Q0
+      if (r.qual && !out.quality && !r.qualError) out.qualError = `Some quality characters are outside the Phred+${offset} range. Try the other encoding.`
       let seq = r.seq
       const unmasked = r.seq
-      if (minQ && r.qual) {
+      if (minQ && r.qual && out.quality) {
         const m = maskLowQuality(seq, r.qual, minQ, offset)
         seq = m.seq
         out.masked = m.masked
@@ -49,7 +54,7 @@ export function useRecords(text, gaps = null, minQ = null) {
       return out
     })
     return { records, hidden: Math.max(0, all.length - MAX_RECORDS), total, tooLong: total > MAX_CHARS }
-  }, [text, gaps, minQ])
+  }, [text, gaps, minQ, phred])
 }
 
 const FIELD_LABELS = {
@@ -111,7 +116,7 @@ export function ReadInfo({ r }) {
   const parts = []
   if (q) {
     parts.push(`${q.length.toLocaleString('en-US')} bases · mean Q ${fmt(q.meanQ, 3)} (from error rates) · ${fmt(q.ge10 * 100, 3)}% of bases at Q10 or better · lowest Q ${q.min}`)
-    if (q.offset === 64) parts.push('Qualities read as Phred+64 (no character below @).')
+    if (q.offset === 64) parts.push(r.phredForced ? 'Qualities read as Phred+64.' : 'Qualities read as Phred+64 because no character is below @. If they are Phred+33, choose +33 under Quality Encoding.')
   }
   if (r.maskQ) {
     parts.push(r.masked

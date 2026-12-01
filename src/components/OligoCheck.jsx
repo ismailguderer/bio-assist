@@ -52,7 +52,6 @@ function Verdict({ ok, note }) {
 }
 
 function Oligo({ title, a }) {
-  const tmOk = a.tm !== null && a.tm >= 52 && a.tm <= 65
   return (
     <div className="seq-rec">
       <h3 className="ba-sub">{title}</h3>
@@ -64,7 +63,6 @@ function Oligo({ title, a }) {
           <div className="result-label">MELTING TEMPERATURE</div>
           <div className="result-value">{fmt(a.tm, 3)} °C</div>
           <div className="result-sub">nearest-neighbour · basic estimate {a.tmBasic === null ? '—' : `${fmt(a.tmBasic, 3)} °C`}{a.mass !== null && ` · ${fmt(a.mass, 5)} Da`}</div>
-          {!tmOk && <div className="result-note">PCR primers usually sit between 52 and 65 °C.</div>}
         </Result>
       )}
       <table className="table seq-checks">

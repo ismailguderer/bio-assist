@@ -4,8 +4,8 @@ import { detectType, invalidChars, complement, reverse, reverseComplement, toRna
 import { Plot, LineChart } from '../charts'
 import { useRecords, RecordNotices, RecordHead, ReadInfo, QualityPlot, OPEN_PLOTS, SeqBlock, OpenIn, applyCase, fasta } from '../seqparts'
 
-const INITIAL = { text: '', type: 'auto', gaps: 'n', minQ: '', show: 'rc', width: '60', letters: 'upper', gcw: '50' }
-const CHOICES = { type: ['auto', 'dna', 'rna'], gaps: ['n', 'keep', 'remove'], width: ['0', '60', '80'], letters: ['upper', 'lower'], gcw: ['off', '50', '100', '200'] }
+const INITIAL = { text: '', type: 'auto', gaps: 'n', minQ: '', phred: 'auto', show: 'rc', width: '60', letters: 'upper', gcw: '50' }
+const CHOICES = { type: ['auto', 'dna', 'rna'], gaps: ['n', 'keep', 'remove'], phred: ['auto', '33', '64'], width: ['0', '60', '80'], letters: ['upper', 'lower'], gcw: ['off', '50', '100', '200'] }
 
 /** The buttons that switch outputs on and off, in the order they appear; ids match OUTPUTS below. */
 const CHIPS = [
@@ -65,7 +65,7 @@ export default function SequenceTools() {
   const gcWin = s.gcw === 'off' ? 0 : Number(s.gcw)
   const qBad = s.minQ.trim() !== '' && (qNum === null || Number.isNaN(qNum) || qNum <= 0 || qNum > 93)
   const isFastq = /^\s*@/.test(s.text)
-  const { records, hidden, total, tooLong } = useRecords(s.text, s.gaps, isFastq && !qBad && qNum > 0 ? qNum : null)
+  const { records, hidden, total, tooLong } = useRecords(s.text, s.gaps, isFastq && !qBad && qNum > 0 ? qNum : null, s.phred)
   const width = Number(s.width)
   const shown = new Set(s.show.split(',').filter(Boolean))
   const toggle = (id) => set({ show: CHIPS.map((c) => c.id).filter((x) => (x === id ? !shown.has(x) : shown.has(x))).join(',') })
@@ -100,15 +100,18 @@ export default function SequenceTools() {
       />
       <SegField label="Type" value={s.type} options={[{ value: 'auto', label: 'Auto' }, { value: 'dna', label: 'DNA' }, { value: 'rna', label: 'RNA' }]} onChange={(v) => set({ type: v })} />
       {isFastq && (
-        <NumField
-          label="Mask Bases Below Q (FASTQ)"
-          value={s.minQ}
-          onChange={(v) => set({ minQ: v })}
-          presets={[7, 10, 15, 20]}
-          hint="Bases with a quality below this become N before anything else. Leave empty to keep every base."
-        />
+        <>
+          <SegField label="Quality Encoding (FASTQ)" value={s.phred} options={[{ value: 'auto', label: 'Auto' }, { value: '33', label: 'Phred+33' }, { value: '64', label: 'Phred+64' }]} onChange={(v) => set({ phred: v })} />
+          <NumField
+            label="Mask Bases Below Q (FASTQ)"
+            value={s.minQ}
+            onChange={(v) => set({ minQ: v })}
+            presets={[7, 10, 15, 20]}
+            hint="Bases with a quality below this become N before anything else. Leave empty to keep every base."
+          />
+          {qBad && <Msg kind="error">The quality threshold must be a number from 1 to 93.</Msg>}
+        </>
       )}
-      {qBad && <Msg kind="error">The quality threshold must be a number from 1 to 93.</Msg>}
       <SegField label="Gaps (- and .)" value={s.gaps} options={[{ value: 'n', label: 'As N' }, { value: 'keep', label: 'Keep' }, { value: 'remove', label: 'Remove' }]} onChange={(v) => set({ gaps: v })} />
       <SegField label="GC Plot Window (bases)" value={s.gcw} options={[{ value: 'off', label: 'Off' }, { value: '50', label: '50' }, { value: '100', label: '100' }, { value: '200', label: '200' }]} onChange={(v) => set({ gcw: v })} />
       <div className="grid-2">
