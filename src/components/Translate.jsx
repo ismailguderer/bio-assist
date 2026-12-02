@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { TextAreaField, SegField, SelectField, NumField, Msg, Ref, Toolbar, ClearButton, ShareButton, CopyButton, usePersist, parseNum, fmtInt } from '../shared'
-import { detectType, looksNucleic, invalidChars, sixFrames, findOrfs, backTranslate, CODE_TABLES, codeTable, parseCustomCode, formatCode, frameRisks } from '../seq'
+import { detectType, looksNucleic, markTermini, readTermini, invalidChars, sixFrames, findOrfs, backTranslate, CODE_TABLES, codeTable, parseCustomCode, formatCode, frameRisks } from '../seq'
 import { Plot, OrfMap } from '../charts'
 import { useRecords, RecordNotices, RecordHead, ReadInfo, QualityPlot, OPEN_PLOTS, SeqBlock, OpenIn, fasta } from '../seqparts'
 
@@ -56,7 +56,7 @@ export default function Translate() {
   const qNum = parseNum(s.minQ)
   const qBad = s.minQ.trim() !== '' && (qNum === null || Number.isNaN(qNum) || qNum <= 0 || qNum > 93)
   const isFastq = /^\s*@/.test(s.text) && s.mode !== 'back'
-  const { records, hidden, tooLong } = useRecords(s.text, s.mode === 'back' ? null : s.gaps, isFastq && !qBad && qNum > 0 ? qNum : null, s.phred)
+  const { records, hidden, tooLong } = useRecords(s.mode === 'back' ? markTermini(s.text) : s.text, s.mode === 'back' ? null : s.gaps, isFastq && !qBad && qNum > 0 ? qNum : null, s.phred)
   const width = Number(s.width)
   const minAa = parseNum(s.minAa)
   const minOk = minAa !== null && !Number.isNaN(minAa) && minAa >= 1
@@ -169,7 +169,8 @@ export default function Translate() {
           )
         }
         if (back) {
-          const clean = r.seq.replace(/[-.]/g, '') // * stays: a stop gets TRR
+          const ends = readTermini(r.seq)
+          const clean = ends.seq.replace(/[-.]/g, '') // * stays: a stop gets TRR
           const bt = backTranslate(clean, t)
           const split = bt.overinclusive.filter((a) => a !== '*')
           // letters with no codon (X, B, Z, J, U, O) and anything that is not a letter code both become NNN
@@ -178,7 +179,8 @@ export default function Translate() {
             <div key={i} className="seq-rec">
               <RecordHead index={i} name={r.name}>{clean.length} aa → {clean.length * 3} nt</RecordHead>
               <ReadInfo r={r} />
-              {looksNucleic(r.seq) && <Msg kind="warn">This looks like DNA or RNA. Switch the direction to DNA → Protein to translate it.</Msg>}
+              {looksNucleic(ends.seq) && <Msg kind="warn">This looks like DNA or RNA. Switch the direction to DNA → Protein to translate it.</Msg>}
+              {(ends.acetyl || ends.amide) && <Msg>Left out {[ends.acetyl && 'Ac-', ends.amide && '-NH₂'].filter(Boolean).join(' and ')}: end groups have no codons.</Msg>}
               {noCodon.length > 0 && <Msg kind="warn">No codon for: {noCodon.join(' ')}. Each becomes NNN.</Msg>}
               <SeqBlock label="Back-translation" note="(IUPAC ambiguity codes, 5′→3′)" seq={bt.dna} width={width} />
               <div className="field-hint">

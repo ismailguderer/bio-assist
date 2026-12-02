@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { TextAreaField, SegField, NumField, Msg, Doi, Result, Toolbar, ClearButton, ShareButton, usePersist, parseNum, fmt, fmtInt } from '../shared'
 import { dec, group } from '../decimal'
-import { looksNucleic, markTermini, readTermini, proteinProps, netCharge, missingCharge, hydropathySeries, chargeCurve, toThreeLetter, fromThreeLetter, AMINO, THREE } from '../seq'
+import { looksNucleic, markTermini, readTermini, writtenTermini, setTermini, proteinProps, netCharge, missingCharge, hydropathySeries, chargeCurve, toThreeLetter, fromThreeLetter, AMINO, THREE } from '../seq'
 import { Plot, LineChart } from '../charts'
 import { useRecords, RecordNotices, RecordHead, OPEN_PLOTS, SeqBlock, OpenIn } from '../seqparts'
 
@@ -90,14 +90,38 @@ export default function ProteinProps() {
     const parsed = three ? fromThreeLetter(ends.seq) : { seq: ends.seq.toUpperCase().replace(/[-*.]/g, ''), bad: [] }
     // written end groups override the buttons
     const used = { acetyl: ends.acetyl ?? mods.acetyl, amide: ends.amide ?? mods.amide }
-    const written = [
-      ends.acetyl !== undefined && (ends.acetyl ? 'Ac-' : 'H-'),
-      ends.amide !== undefined && (ends.amide ? '-NH₂' : '-OH'),
-    ].filter(Boolean).join(' and ')
+    const written = ends.acetyl !== undefined || ends.amide !== undefined
     const nucleic = !three && !written && looksNucleic(ends.seq)
     const modText = [used.acetyl && 'Ac-', used.amide && '-NH₂'].filter(Boolean).join(' and ')
-    return { ...r, seq: parsed.seq, bad: parsed.bad, error: parsed.error, written, nucleic, modText, props: proteinProps(parsed.seq, used) }
+    return { ...r, seq: parsed.seq, bad: parsed.bad, error: parsed.error, used, nucleic, modText, props: proteinProps(parsed.seq, used) }
   })
+  // pressed button: on, free, or neither when records differ
+  const pressed = (end, on) => {
+    const values = new Set(rows.length ? rows.map((r) => r.used[end]) : [mods[end]])
+    return values.size > 1 ? '' : values.has(true) ? on : 'free'
+  }
+  // typed end groups move the buttons
+  const typeText = (text) => {
+    const before = writtenTermini(s.text), after = writtenTermini(text)
+    const patch = { text }
+    if (before.acetyl !== undefined || after.acetyl !== undefined) patch.nterm = after.acetyl ? 'acetyl' : 'free'
+    if (before.amide !== undefined || after.amide !== undefined) patch.cterm = after.amide ? 'amide' : 'free'
+    set(patch)
+  }
+  // buttons write the end groups into the sequence
+  const clickEnd = (patch) => {
+    const next = { nterm: pressed('acetyl', 'acetyl'), cterm: pressed('amide', 'amide'), ...patch }
+    const want = {
+      acetyl: 'nterm' in patch ? next.nterm === 'acetyl' : next.nterm === 'acetyl' || undefined,
+      amide: 'cterm' in patch ? next.cterm === 'amide' : next.cterm === 'amide' || undefined,
+    }
+    set({ nterm: next.nterm || s.nterm, cterm: next.cterm || s.cterm, text: setTermini(s.text, want) })
+  }
+  // writes ends chosen before the sequence was typed
+  const writePending = () => {
+    const text = setTermini(s.text, { acetyl: mods.acetyl || undefined, amide: mods.amide || undefined })
+    if (text !== s.text) set({ text })
+  }
   const extOf = (p) => (s.cystines === 'yes' ? p.extOxidised : p.extReduced)
   const first = rows[0]?.props
   const ext = first ? extOf(first) : 0
@@ -109,13 +133,14 @@ export default function ProteinProps() {
       <TextAreaField
         label="Protein sequence"
         value={s.text}
-        onChange={(v) => set({ text: v })}
+        onChange={typeText}
+        onBlur={writePending}
         placeholder={three ? 'Met-Ser-Glu-Leu-Ala-Met' : 'MSELAMKLVV\nor FASTA: >name followed by the sequence'}
         hint="One or many sequences. Stop codons (*) and unknown letters are ignored."
       />
       <div className="grid-2">
-        <SegField label="N-terminus" value={s.nterm} options={[{ value: 'free', label: 'Free' }, { value: 'acetyl', label: 'Acetyl (Ac-)' }]} onChange={(v) => set({ nterm: v })} />
-        <SegField label="C-terminus" value={s.cterm} options={[{ value: 'free', label: 'Free' }, { value: 'amide', label: 'Amide (-NH₂)' }]} onChange={(v) => set({ cterm: v })} />
+        <SegField label="N-terminus" value={pressed('acetyl', 'acetyl')} options={[{ value: 'free', label: 'Free' }, { value: 'acetyl', label: 'Acetyl (Ac-)' }]} onChange={(v) => clickEnd({ nterm: v })} />
+        <SegField label="C-terminus" value={pressed('amide', 'amide')} options={[{ value: 'free', label: 'Free' }, { value: 'amide', label: 'Amide (-NH₂)' }]} onChange={(v) => clickEnd({ cterm: v })} />
       </div>
       <div className="grid-2">
         <NumField label="Net Charge at pH" value={s.ph} onChange={(v) => set({ ph: v })} presets={[5, 7, 7.4, 8]} />
@@ -134,7 +159,6 @@ export default function ProteinProps() {
             <RecordHead index={i} name={r.name}>{group(p ? p.length : 0)} aa</RecordHead>
             {r.error && <Msg kind="error">{r.error}</Msg>}
             {r.bad.length > 0 && <Msg kind="warn">Not a three-letter amino acid code: {r.bad.join(' ')}.</Msg>}
-            {r.written && <Msg>Read {r.written} from the sequence as end groups, not amino acids. This overrides the buttons above.</Msg>}
             {r.nucleic && <Msg kind="warn">This looks like DNA or RNA. Use Translate &amp; ORFs to get the protein first.</Msg>}
             {!p && !r.bad.length && !r.error && <Msg kind="error">No amino acids found in this sequence.</Msg>}
             {p && (

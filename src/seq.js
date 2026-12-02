@@ -606,6 +606,44 @@ export function readTermini(seq) {
   return { seq: out, acetyl, amide }
 }
 
+/** Each record of a protein text: its sequence line numbers and written end groups. */
+function terminiRecords(lines) {
+  const records = [[]]
+  lines.forEach((line, i) => {
+    if (line.trimStart().startsWith('>')) records.push([])
+    else if (/[^\s\d]/.test(line)) records.at(-1).push(i)
+  })
+  return records.filter((at) => at.length).map((at) => {
+    const seq = markTermini(at.map((i) => lines[i]).join('\n')).replace(/[\s\d]/g, '')
+    return { at, ...readTermini(seq) }
+  })
+}
+
+/** `acetyl` and `amide` over all records: true, false, null (mixed) or undefined (not written). */
+export function writtenTermini(text) {
+  const records = terminiRecords(String(text ?? '').split('\n'))
+  const over = (end) => {
+    if (records.every((r) => r[end] === undefined)) return undefined
+    if (records.every((r) => r[end] === true)) return true
+    return records.some((r) => r[end] === true) ? null : false
+  }
+  return { acetyl: over('acetyl'), amide: over('amide') }
+}
+
+/** Writes or removes Ac- and -NH2 in every record; an undefined end is kept as written. */
+export function setTermini(text, { acetyl, amide }) {
+  if (/^\s*@/.test(text)) return text
+  const lines = String(text ?? '').split('\n')
+  for (const r of terminiRecords(lines)) {
+    const first = r.at[0], last = r.at.at(-1)
+    if (r.acetyl !== undefined) lines[first] = lines[first].replace(/^([\s\d]*)(?:Ac|H|H2N|H₂N|NH2|NH₂)-/i, '$1')
+    if (r.amide !== undefined) lines[last] = lines[last].replace(/-(?:amide|OH|COOH|(?:CO)?NH[2₂])(\s*)$/i, '$1')
+    if (acetyl ?? r.acetyl) lines[first] = lines[first].replace(/^([\s\d]*)/, '$1Ac-')
+    if (amide ?? r.amide) lines[last] = `${lines[last].trimEnd()}-NH2`
+  }
+  return lines.join('\n')
+}
+
 /** Counts of the 20 amino acids, the first and last of them (`ends`), and what was left out (stops, X, B, Z, J, U, O, gaps). */
 export function composition(protein) {
   const counts = Object.fromEntries([...AMINO].map((a) => [a, 0]))

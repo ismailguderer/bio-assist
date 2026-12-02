@@ -265,6 +265,30 @@ test('end groups written in the sequence are not counted as residues', () => {
   for (const [text, [seq, acetyl, amide]] of Object.entries(cases)) assert.deepEqual(read(text), { seq, acetyl, amide }, text)
 })
 
+test('setTermini writes and removes end groups', () => {
+  const on = { acetyl: true, amide: true }
+  const cases = [
+    ['GAAAD', on, 'Ac-GAAAD-NH2'],
+    ['Ac-GAAAD-NH2', on, 'Ac-GAAAD-NH2'],
+    ['Ac-GAAAD-NH2', { acetyl: false }, 'GAAAD-NH2'],
+    ['H-GAAAD-NH2', { amide: false }, 'GAAAD'],
+    ['AC-GAAAD-NH2', { amide: false }, 'Ac-GAAAD'],
+    ['H2N-GAAAD-COOH', { acetyl: true }, 'Ac-GAAAD'],
+    ['Met-Ser', on, 'Ac-Met-Ser-NH2'],
+    ['>a\nGAA\nAD\n>b\nAc-MK\n', { amide: true }, '>a\nGAA\nAD-NH2\n>b\nAc-MK-NH2\n'],
+    ['', on, ''],
+    ['@r\nGAAAD\n+\nIIIII', on, '@r\nGAAAD\n+\nIIIII'],
+  ]
+  for (const [text, ends, want] of cases) assert.equal(s.setTermini(text, ends), want, JSON.stringify([text, ends]))
+})
+
+test('writtenTermini sums the records up', () => {
+  assert.deepEqual(s.writtenTermini('GAAAD'), { acetyl: undefined, amide: undefined })
+  assert.deepEqual(s.writtenTermini('Ac-GAAAD-NH2'), { acetyl: true, amide: true })
+  assert.deepEqual(s.writtenTermini('>a\nAc-MK\n>b\nMK'), { acetyl: null, amide: undefined })
+  assert.deepEqual(s.writtenTermini('H-MK-OH'), { acetyl: false, amide: false })
+})
+
 test('no DNA warning for a short peptide', () => {
   assert.equal(s.looksNucleic('GAAAD'), false)
   assert.equal(s.looksNucleic('GAAAG'), false)

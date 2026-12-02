@@ -245,13 +245,13 @@ export function TextField({ label, value, onChange, placeholder }) {
 }
 
 /** Multi-line monospace field for sequences. */
-export function TextAreaField({ label, value, onChange, placeholder, hint, rows = 6 }) {
+export function TextAreaField({ label, value, onChange, onBlur, placeholder, hint, rows = 6 }) {
   const id = useId()
   return (
     <div className="field">
       <label className="field-label" htmlFor={id}><Units>{label}</Units></label>
       <textarea id={id} className="input textarea" rows={rows} autoComplete="off" autoCapitalize="off" spellCheck={false}
-        value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
+        value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} onBlur={onBlur} />
       {hint && <div className="field-hint">{hint}</div>}
     </div>
   )
