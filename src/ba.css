@@ -186,6 +186,12 @@
   font-weight: 600;
 }
 
+/* a quiet nudge inside a hint: the warning colour at half strength, in italics (an underline reads as a link), same weight as the text around it */
+.ba .field-hint .hint-warn {
+  color: color-mix(in srgb, var(--warn-text) 50%, var(--text-muted));
+  font-style: italic;
+}
+
 @media (min-width: 40rem) {
   .ba .field-hint {
     text-align: justify;
