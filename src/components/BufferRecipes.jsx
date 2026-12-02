@@ -94,6 +94,8 @@ export default function BufferRecipes() {
   const tooConcentrated = scale && liquidMl >= litres * 1000
   const fill = `to ${fmt(vol)} ${s.volumeUnit}`
 
+  const showRecipe = rows && !tooConcentrated
+
   const text = rows && tsv([
     [`${strength}× ${s.buffer}`, fill],
     ...rows.map((r) => [r.name, r.amount]),
@@ -124,7 +126,7 @@ export default function BufferRecipes() {
       {vol === null && <Msg>Enter the final volume.</Msg>}
       {vol !== null && !(vol > 0) && <Msg kind="error">Final volume must be a number greater than zero.</Msg>}
       {tooConcentrated && <Msg kind="error">The liquid stocks alone exceed the final volume; this strength cannot be made from these stocks.</Msg>}
-      {rows && !tooConcentrated && (
+      {showRecipe && (
         <>
           <table className="table">
             <tbody>
@@ -135,10 +137,12 @@ export default function BufferRecipes() {
               {buf.pH && <tr><td>pH</td><td className="highlight" style={{ textAlign: 'right' }}>{buf.pH}</td></tr>}
             </tbody>
           </table>
-          <Toolbar><CopyButton text={text} label="Copy Recipe" /><ShareButton toolKey="buffers" state={s} /></Toolbar>
         </>
       )}
-      <Toolbar><ClearButton onClick={reset} label="Reset" /></Toolbar>
+      <Toolbar>
+        {showRecipe && <><CopyButton text={text} label="Copy Recipe" /><ShareButton toolKey="buffers" state={s} /></>}
+        <ClearButton onClick={reset} label="Reset" />
+      </Toolbar>
     </div>
   )
 }
