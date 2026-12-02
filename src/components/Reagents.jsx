@@ -63,7 +63,8 @@ export default function Reagents() {
       {make?.error && <Msg kind="error">The target is at or above the stock concentration.</Msg>}
       {make && !make.error && (
         <Result>
-          <div className="result-value" style={{ fontSize: 18 }}>{fmtMl(make.concMl)} reagent + {fmtMl(make.volMl - make.concMl)} water</div>
+          <div className="result-value" style={{ fontSize: 18 }}>{fmtMl(make.concMl)} reagent, made up to {fmtMl(make.volMl)}</div>
+          <div className="result-sub">Add the reagent to most of the water, then top up with water to the final volume.</div>
         </Result>
       )}
       {make && !make.error && acid && <Msg kind="warn">Add acid to water, never water to acid. Work in a fume hood.</Msg>}

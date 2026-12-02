@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import { CopyButton, Msg, useToolLink, shareQuery, fmt } from './shared'
 import { parseRecords, wrap, qualityStats, qualitySeries, unknownRuns, maskLowQuality, phredOffset } from './seq'
 import { Plot, LineChart } from './charts'
+import { dec, group } from './decimal'
 
 /** Past this many characters the tools stop instead of freezing the tab. */
 export const MAX_CHARS = 1_000_000
@@ -88,12 +89,12 @@ function QualityChart({ r }) {
         xLabel="Position (bases)"
         yLabel="Phred Q"
         fmtY={(v) => String(Math.round(v))}
-        fmtRead={(v) => String(Math.round(v * 10) / 10)}
+        fmtRead={(v) => dec(Math.round(v * 10) / 10)}
         hlines={r.maskQ ? [{ y: r.maskQ, label: `masked below Q${r.maskQ}` }] : []}
-        describeX={(p) => (p.from === p.to ? `Base ${p.from}` : `Bases ${p.from.toLocaleString('en-US')}–${p.to.toLocaleString('en-US')}`)}
+        describeX={(p) => (p.from === p.to ? `Base ${p.from}` : `Bases ${group(p.from)}–${group(p.to)}`)}
       />
       <div className="field-hint">
-        Quality of this read, base by base.{binned ? ` Each point covers ${binSize.toLocaleString('en-US')} bases: the mean is taken over error rates, the lowest is the worst base.` : ''}
+        Quality of this read, base by base.{binned ? ` Each point covers ${group(binSize)} bases: the mean is taken over error rates, the lowest is the worst base.` : ''}
       </div>
     </>
   )
@@ -115,18 +116,18 @@ export function ReadInfo({ r }) {
   const fields = r.fields ?? []
   const parts = []
   if (q) {
-    parts.push(`${q.length.toLocaleString('en-US')} bases · mean Q ${fmt(q.meanQ, 3)} (from error rates) · ${fmt(q.ge10 * 100, 3)}% of bases at Q10 or better · lowest Q ${q.min}`)
+    parts.push(`${group(q.length)} bases · mean Q ${fmt(q.meanQ, 3)} (from error rates) · ${fmt(q.ge10 * 100, 3)}% of bases at Q10 or better · lowest Q ${q.min}`)
     if (q.offset === 64) parts.push(r.phredForced ? 'Qualities read as Phred+64.' : 'Qualities read as Phred+64 because no character is below @. If they are Phred+33, choose +33 under Quality Encoding.')
   }
   if (r.maskQ) {
     parts.push(r.masked
-      ? `${r.masked.toLocaleString('en-US')} bases below Q${r.maskQ} were masked as N (${pctOf(r.masked, r.originalLength)} of the read).`
+      ? `${group(r.masked)} bases below Q${r.maskQ} were masked as N (${pctOf(r.masked, r.originalLength)} of the read).`
       : `No bases below Q${r.maskQ}.`)
   }
   if (u && u.total > 0) {
     const where = u.runs.slice(0, 5).map((x) => (x.len === 1 ? `${x.start}` : `${x.start}–${x.end}`)).join(', ')
     parts.push(
-      `Unknown bases: ${[u.n && `${u.n.toLocaleString('en-US')} N`, u.gaps && `${u.gaps.toLocaleString('en-US')} gap character${u.gaps > 1 ? 's' : ''}`].filter(Boolean).join(' and ')} `
+      `Unknown bases: ${[u.n && `${group(u.n)} N`, u.gaps && `${group(u.gaps)} gap character${u.gaps > 1 ? 's' : ''}`].filter(Boolean).join(' and ')} `
       + `(${pctOf(u.total, r.originalLength)} of the read), longest stretch ${u.longest}. At ${where}${u.runs.length > 5 ? ', …' : ''}.`,
     )
   }
@@ -154,7 +155,7 @@ export function ReadInfo({ r }) {
 export function RecordNotices({ hidden, tooLong }) {
   return (
     <>
-      {tooLong && <Msg kind="error">That is more than {MAX_CHARS.toLocaleString('en-US')} characters. Paste a shorter sequence.</Msg>}
+      {tooLong && <Msg kind="error">That is more than {group(MAX_CHARS)} characters. Paste a shorter sequence.</Msg>}
       {hidden > 0 && <Msg kind="warn">Showing the first {MAX_RECORDS} sequences; {hidden} more are not shown.</Msg>}
     </>
   )

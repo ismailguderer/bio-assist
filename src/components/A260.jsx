@@ -1,4 +1,5 @@
 import { NumField, SegField, Msg, Result, Toolbar, ClearButton, ShareButton, usePersist, parseNum, fmt } from '../shared'
+import { dec } from '../decimal'
 
 const FACTORS = { dsDNA: 50, RNA: 40, ssDNA: 33 } // ng/µL per A260 unit at 1 cm
 const INITIAL = { molecule: 'Custom', factor: '', a260: '', dilution: '1', path: '1', a280: '', a230: '', elution: '' }
@@ -9,7 +10,7 @@ function purity(molecule, r280, r230) {
   const notes = []
   const target = molecule === 'RNA' ? 2.0 : 1.8
   if (r280 !== null) {
-    if (r280 < target - 0.1) notes.push(`260/280 of ${fmt(r280, 3)} is low (expected about ${target}): possible protein or phenol carryover.`)
+    if (r280 < target - 0.1) notes.push(`260/280 of ${fmt(r280, 3)} is low (expected about ${dec(target)}): possible protein or phenol carryover.`)
     else if (r280 > target + 0.2) notes.push(`260/280 of ${fmt(r280, 3)} is high: check the blank, or RNA contamination in DNA.`)
   }
   if (r230 !== null && r230 < 1.8) {

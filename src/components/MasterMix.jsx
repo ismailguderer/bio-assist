@@ -1,6 +1,7 @@
 import { useEffect, useId } from 'react'
-import { NumField, SelectField, TextField, Units, Msg, Toolbar, CopyButton, ClearButton, ShareButton, usePersist, parseNum, fmt, fmtVol, tsv, MIN_PIPETTE_UL } from '../shared'
+import { NumField, SelectField, TextField, Units, Msg, Toolbar, CopyButton, ClearButton, ShareButton, usePersist, useNumberText, parseNum, fmt, fmtVol, tsv, MIN_PIPETTE_UL } from '../shared'
 import { MIX_TEMPLATES } from '../data'
+import { dec } from '../decimal'
 
 const KINDS = [
   { value: 'conc', label: 'Stock → Final' },
@@ -71,6 +72,10 @@ function compute(s) {
 
 function ComponentRow({ c, onChange, onRemove }) {
   const id = useId()
+  const stock = useNumberText(c.stock ?? '', (v) => onChange({ stock: v }))
+  const final = useNumberText(c.final ?? '', (v) => onChange({ final: v }))
+  const vol = useNumberText(c.vol ?? '', (v) => onChange({ vol: v }))
+  const notes = (c.kind === 'conc' ? [stock.note, final.note] : c.kind === 'fill' ? [] : [vol.note]).filter(Boolean)
   return (
     <div className="mm-row">
       <div className="mm-head">
@@ -83,9 +88,9 @@ function ComponentRow({ c, onChange, onRemove }) {
       {c.kind === 'conc' && (
         <div className="mm-body">
           <label htmlFor={`${id}s`}>Stock</label>
-          <input id={`${id}s`} className="input" inputMode="decimal" value={c.stock ?? ''} onChange={(e) => onChange({ stock: e.target.value })} />
+          <input id={`${id}s`} className="input" inputMode="decimal" value={stock.text} onChange={stock.onChange} />
           <label htmlFor={`${id}f`}>Final</label>
-          <input id={`${id}f`} className="input" inputMode="decimal" value={c.final ?? ''} onChange={(e) => onChange({ final: e.target.value })} />
+          <input id={`${id}f`} className="input" inputMode="decimal" value={final.text} onChange={final.onChange} />
           <select className="select" aria-label={`${c.name || 'Component'} unit`} value={c.unit ?? '×'} onChange={(e) => onChange({ unit: e.target.value })}>
             {CONC_UNITS.map((u) => <option key={u}>{u}</option>)}
           </select>
@@ -94,10 +99,11 @@ function ComponentRow({ c, onChange, onRemove }) {
       {(c.kind === 'fixed' || c.kind === 'tube') && (
         <div className="mm-body">
           <label htmlFor={`${id}v`}><Units>Volume (µL)</Units></label>
-          <input id={`${id}v`} className="input" inputMode="decimal" value={c.vol ?? ''} onChange={(e) => onChange({ vol: e.target.value })} />
+          <input id={`${id}v`} className="input" inputMode="decimal" value={vol.text} onChange={vol.onChange} />
         </div>
       )}
       {c.kind === 'fill' && <div className="mm-note">Fills each reaction up to the reaction volume.</div>}
+      {notes.map((n, i) => <div key={i} className="field-hint" role="status">{n}</div>)}
     </div>
   )
 }
@@ -136,6 +142,8 @@ export default function MasterMix() {
   // a saved template exists only in this browser, so the link carries its components under a built-in name
   const shareTemplate = MIX_TEMPLATES[s.template] ? s.template : 'pcr'
   const ready = r.mix && !r.overfull
+  // mix components are pipetted once, as the total for all reactions
+  const tiny = ready ? r.mix.filter((c) => c.perRxn * r.total > 1e-9 && c.perRxn * r.total < MIN_PIPETTE_UL) : []
   const text = ready && tsv([
     ['Component', 'Per rxn (µL)', `×${fmt(r.total, 3)} (µL)`],
     ...r.mix.map((c) => [c.label, fmtVol(c.perRxn), fmtVol(c.perRxn * r.total)]),
@@ -180,8 +188,11 @@ export default function MasterMix() {
             {r.tube.map((c, i) => <li key={i}>Add <strong>{fmtVol(c.perRxn)} µL</strong> {c.label} to each tube.</li>)}
           </ol>
           {r.sumOff && <Msg kind="warn">Without a water fill, the components add up to {fmtVol(r.aliquot + r.tube.reduce((x, c) => x + c.perRxn, 0))} µL, not {fmtVol(r.rv)} µL.</Msg>}
+          {tiny.length > 0 && (
+            <Msg kind="warn">Below {dec(MIN_PIPETTE_UL)} µL in the master mix: {tiny.map((c) => c.label).join(', ')}. Dilute that stock first, or make mix for more reactions.</Msg>
+          )}
           {r.tube.some((c) => c.perRxn > 0 && c.perRxn < MIN_PIPETTE_UL) && (
-            <Msg kind="warn">Below {MIN_PIPETTE_UL} µL, pipetting is inaccurate. Dilute the sample and add a larger volume instead.</Msg>
+            <Msg kind="warn">Below {dec(MIN_PIPETTE_UL)} µL, pipetting is inaccurate. Dilute the sample and add a larger volume instead.</Msg>
           )}
         </div>
       )}

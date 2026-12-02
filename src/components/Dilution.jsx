@@ -1,4 +1,5 @@
 import { NumField, Msg, Result, SolveHint, Toolbar, ClearButton, ShareButton, usePersist, readInputs, fmt, fmtVol, calcPlaceholder, MIN_PIPETTE_UL } from '../shared'
+import { dec } from '../decimal'
 import { VOLUME, ANY_CONC } from '../units'
 
 const KEYS = ['c1', 'v1', 'c2', 'v2']
@@ -36,10 +37,11 @@ export default function Dilution() {
       missing,
       value: b[missing] / factor(missing, s[unitKey(missing)]),
       unit: s[unitKey(missing)],
-      notDilution: b.c2 > b.c1,
+      // tolerance: 700 mM converts to a hair more than 0.7 M
+      notDilution: b.c2 > b.c1 * (1 + 1e-9),
       ratio: b.c1 / b.c2,
       v1: b.v1 / VOLUME[s.v1Unit],
-      diluent: (b.v2 - b.v1) / VOLUME[s.v2Unit],
+      diluent: Math.abs(b.v2 - b.v1) <= b.v2 * 1e-9 ? 0 : (b.v2 - b.v1) / VOLUME[s.v2Unit],
       v1ul: b.v1 / 1e-6,
     }
   }
@@ -80,7 +82,7 @@ export default function Dilution() {
           </Result>
           {r.v1ul < MIN_PIPETTE_UL && (
             <Msg kind="warn">
-              The stock volume is {fmtVol(r.v1ul)} µL. Below {MIN_PIPETTE_UL} µL, pipetting is inaccurate; make an intermediate dilution first.
+              The stock volume is {fmtVol(r.v1ul)} µL. Below {dec(MIN_PIPETTE_UL)} µL, pipetting is inaccurate; make an intermediate dilution first.
             </Msg>
           )}
         </>

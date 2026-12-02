@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import styles from './App.module.css'
 import ToolHost from './ToolHost'
+import { getDecimal, setDecimal, onDecimalChange } from './decimal'
 import { TOOLS, GROUPS, matchTool } from './tools'
 
 const THEMES = ['auto', 'light', 'dark']
@@ -87,6 +88,8 @@ function Home() {
 export default function App() {
   const [route, setRoute] = useState(routeFromHash)
   const [theme, nextTheme] = useTheme()
+  const [decimal, setShownDecimal] = useState(getDecimal)
+  useEffect(() => onDecimalChange(() => setShownDecimal(getDecimal())), [])
 
   useEffect(() => {
     const onHash = () => { setRoute(routeFromHash()); window.scrollTo(0, 0) }
@@ -109,6 +112,7 @@ export default function App() {
             <span className={styles.brandSub} style={{ display: 'block' }}>Wet Lab Toolkit</span>
           </span>
         </a>
+        <button className="btn" type="button" onClick={() => setDecimal(decimal === 'comma' ? 'point' : 'comma')}>Decimal: {decimal === 'comma' ? 'Comma' : 'Point'}</button>
         <button className="btn" type="button" onClick={nextTheme}>Theme: {THEME_LABEL[theme]}</button>
       </header>
       <main>

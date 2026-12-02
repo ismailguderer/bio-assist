@@ -1,4 +1,5 @@
-import { Component, useMemo, useState } from 'react'
+import { Component, useEffect, useMemo, useState } from 'react'
+import { browserDecimal, getDecimal, onDecimalChange, setDecimal, storedDecimal } from './decimal'
 import { PANELS } from './registry'
 import { LinkNoticeContext, Msg, Toolbar, ToolContext, USER_DATA } from './shared'
 
@@ -55,6 +56,10 @@ export default function ToolHost({ id, base }) {
       : (toolId, query = '') => `${location.pathname}${query ? `?${query}` : ''}#${toolId}`,
   }), [base])
   const [linkNotice, setLinkNotice] = useState(null)
+  // a change of the decimal setting re-renders the tool, which then formats everything again
+  const [, setSetting] = useState(() => `${getDecimal()} ${storedDecimal()}`)
+  useEffect(() => onDecimalChange(() => setSetting(`${getDecimal()} ${storedDecimal()}`)), [])
+  const suggestComma = storedDecimal() === null && browserDecimal() === 'comma'
   if (!Panel) return null
   return (
     <ToolContext.Provider value={link}>
@@ -66,6 +71,15 @@ export default function ToolHost({ id, base }) {
               <Toolbar>
                 <button type="button" className="btn" onClick={linkNotice.keep}>Keep These Values</button>
                 <button type="button" className="btn" onClick={linkNotice.restore}>Restore Mine</button>
+              </Toolbar>
+            </div>
+          )}
+          {suggestComma && (
+            <div style={{ marginBottom: 24 }}>
+              <Msg>Your browser writes decimals as 0,5.</Msg>
+              <Toolbar>
+                <button type="button" className="btn" onClick={() => setDecimal('comma')}>Use Comma</button>
+                <button type="button" className="btn" onClick={() => setDecimal('point')}>Keep Point</button>
               </Toolbar>
             </div>
           )}

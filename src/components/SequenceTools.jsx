@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import { TextAreaField, SegField, MultiSegField, NumField, Msg, Toolbar, ClearButton, ShareButton, CopyButton, usePersist, parseNum, fmt } from '../shared'
+import { dec, group } from '../decimal'
 import { detectType, invalidChars, complement, reverse, reverseComplement, toRna, toDna, gcContent, gcWindows, baseCounts, TYPE_NAME } from '../seq'
 import { Plot, LineChart } from '../charts'
 import { useRecords, RecordNotices, RecordHead, ReadInfo, QualityPlot, OPEN_PLOTS, SeqBlock, OpenIn, applyCase, fasta } from '../seqparts'
@@ -50,9 +51,9 @@ function GcChart({ seq, win, gc, keep }) {
         xLabel="Position (window centre)"
         yLabel="GC %"
         fmtY={(v) => `${Math.round(v)}%`}
-        fmtRead={(v) => `${Math.round(v * 10) / 10}%`}
+        fmtRead={(v) => `${dec(Math.round(v * 10) / 10)}%`}
         hlines={gc === null ? [] : [{ y: gc * 100, label: `whole sequence ${fmt(gc * 100, 3)}%` }]}
-        describeX={(p) => `Bases ${p.from.toLocaleString('en-US')}–${p.to.toLocaleString('en-US')}`}
+        describeX={(p) => `Bases ${group(p.from)}–${group(p.to)}`}
       />
       <div className="field-hint">A window with fewer than half of its bases countable (N, gaps) is left blank. Long sequences are sampled at regular steps.</div>
     </>
@@ -163,13 +164,13 @@ export default function SequenceTools() {
         return (
           <div key={i} className="seq-rec">
             <RecordHead index={i} name={r.name}>
-              {TYPE_NAME[r.type]} · {r.seq.length.toLocaleString('en-US')} {r.type === 'rna' ? 'nt' : 'bp'}{gc !== null && ` · GC ${fmt(gc * 100, 3)}%`}
+              {TYPE_NAME[r.type]} · {group(r.seq.length)} {r.type === 'rna' ? 'nt' : 'bp'}{gc !== null && ` · GC ${fmt(gc * 100, 3)}%`}
             </RecordHead>
             <ReadInfo r={r} />
             {r.bad.length > 0 && <Msg kind="warn">Not valid in {TYPE_NAME[r.type]}: {r.bad.join(' ')}. They are passed through unchanged.</Msg>}
             <div className="seq-counts">
-              {bases.map((b) => <span key={b}>{b} {counts[b].toLocaleString('en-US')}</span>)}
-              {counts.other + odd > 0 && <span>other {(counts.other + odd).toLocaleString('en-US')}</span>}
+              {bases.map((b) => <span key={b}>{b} {group(counts[b])}</span>)}
+              {counts.other + odd > 0 && <span>other {group(counts.other + odd)}</span>}
             </div>
             {defs.length === 0 && <Msg>Switch on a form above to see it.</Msg>}
             {defs.map((d) => {

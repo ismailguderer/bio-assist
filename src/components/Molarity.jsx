@@ -1,4 +1,5 @@
 import { NumField, SelectField, Result, SolveHint, Toolbar, ClearButton, ShareButton, usePersist, readInputs, fmt, calcPlaceholder } from '../shared'
+import { dec } from '../decimal'
 import { MASS, VOLUME, MOLAR, toBase, fromBase, inOtherUnits } from '../units'
 import { COMPOUNDS } from '../data'
 
@@ -53,7 +54,7 @@ export default function Molarity() {
   return (
     <div>
       <SelectField label="Compound (optional)" value={compound} onChange={(name) => set({ compound: name, mw: String(COMPOUNDS.find(([n]) => n === name)?.[1] ?? '') })}
-        options={[{ value: '', label: 'Custom' }, ...COMPOUNDS.map(([n, mw]) => ({ value: n, label: `${n} (${mw} g/mol)` }))]} />
+        options={[{ value: '', label: 'Custom' }, ...COMPOUNDS.map(([n, mw]) => ({ value: n, label: `${n} (${dec(mw)} g/mol)` }))]} />
       <NumField label="Mass" value={s.mass} onChange={(mass) => set({ mass })}
         units={Object.keys(MASS)} unit={s.massUnit} onUnit={(massUnit) => set({ massUnit })} placeholder={ph('mass')} />
       <NumField label="Molecular Weight (g/mol)" value={s.mw} onChange={(mw) => set({ mw })} placeholder={ph('mw')} />

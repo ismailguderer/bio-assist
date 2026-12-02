@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import { TextAreaField, SegField, NumField, Msg, Doi, Result, Toolbar, ClearButton, ShareButton, usePersist, parseNum, fmt, fmtInt } from '../shared'
+import { dec, group } from '../decimal'
 import { detectType, proteinProps, netCharge, hydropathySeries, chargeCurve, toThreeLetter, fromThreeLetter, AMINO, THREE } from '../seq'
 import { Plot, LineChart } from '../charts'
 import { useRecords, RecordNotices, RecordHead, OPEN_PLOTS, SeqBlock, OpenIn } from '../seqparts'
@@ -45,8 +46,8 @@ function HydropathyChart({ seq, win }) {
         series={[{ name: 'Hydropathy', cls: 's1', points: pts }]}
         xLabel="Residue (centre of window)"
         yLabel="Kyte–Doolittle"
-        fmtRead={(v) => (Math.round(v * 100) / 100).toFixed(2)}
-        hlines={win === 19 ? [{ y: 1.6, label: '1.6' }] : []}
+        fmtRead={(v) => dec((Math.round(v * 100) / 100).toFixed(2))}
+        hlines={win === 19 ? [{ y: 1.6, label: dec('1.6') }] : []}
         describeX={(p) => `Residues ${p.x - half}–${p.x + half}`}
       />
       <div className="field-hint">
@@ -61,16 +62,16 @@ function ChargeChart({ counts, pI, ph }) {
   const pts = useMemo(() => chargeCurve(counts), [counts])
   return (
     <LineChart
-      label={`Net charge of the protein from pH 0 to 14, isoelectric point ${pI.toFixed(2)}`}
+      label={`Net charge of the protein from pH 0 to 14, isoelectric point ${dec(pI.toFixed(2))}`}
       series={[{ name: 'Net charge', cls: 's1', points: pts }]}
       xDomain={[0, 14]}
       xLabel="pH"
       yLabel="Net charge"
-      fmtX={String}
-      fmtRead={(v) => (Math.round(v * 100) / 100).toFixed(2)}
+      fmtX={dec}
+      fmtRead={(v) => dec((Math.round(v * 100) / 100).toFixed(2))}
       hlines={[{ y: 0 }]}
-      vlines={[{ x: pI, label: `pI ${pI.toFixed(2)}` }, ...(ph === null ? [] : [{ x: ph, label: `pH ${fmt(ph)}` }])]}
-      describeX={(p) => `pH ${p.x.toFixed(1)}`}
+      vlines={[{ x: pI, label: `pI ${dec(pI.toFixed(2))}` }, ...(ph === null ? [] : [{ x: ph, label: `pH ${fmt(ph)}` }])]}
+      describeX={(p) => `pH ${dec(p.x.toFixed(1))}`}
     />
   )
 }
@@ -116,7 +117,7 @@ export default function ProteinProps() {
         const p = r.props
         return (
           <div key={i} className="seq-rec">
-            <RecordHead index={i} name={r.name}>{(p ? p.length : 0).toLocaleString('en-US')} aa</RecordHead>
+            <RecordHead index={i} name={r.name}>{group(p ? p.length : 0)} aa</RecordHead>
             {r.error && <Msg kind="error">{r.error}</Msg>}
             {r.bad.length > 0 && <Msg kind="warn">Not a three-letter amino acid code: {r.bad.join(' ')}.</Msg>}
             {!three && r.type !== 'protein' && r.type !== 'empty' && <Msg kind="warn">This looks like DNA or RNA. Use Translate &amp; ORFs to get the protein first.</Msg>}
@@ -131,8 +132,8 @@ export default function ProteinProps() {
                 </Result>
                 <table className="table seq-props">
                   <tbody>
-                    <tr><th scope="row">Isoelectric point (pI)</th><td>{p.pI.toFixed(2)}</td></tr>
-                    {phOk && <tr><th scope="row">Net charge at pH {fmt(ph)}</th><td>{netCharge(p.counts, ph).toFixed(2)}</td></tr>}
+                    <tr><th scope="row">Isoelectric point (pI)</th><td>{dec(p.pI.toFixed(2))}</td></tr>
+                    {phOk && <tr><th scope="row">Net charge at pH {fmt(ph)}</th><td>{dec(netCharge(p.counts, ph).toFixed(2))}</td></tr>}
                     <tr><th scope="row">ε₂₈₀, cysteines reduced</th><td>{fmtInt(p.extReduced)} M⁻¹cm⁻¹</td></tr>
                     <tr><th scope="row">ε₂₈₀, cysteines as disulfides</th><td>{fmtInt(p.extOxidised)} M⁻¹cm⁻¹{p.cysteines < 2 && ' (same: fewer than 2 Cys)'}</td></tr>
                     <tr><th scope="row">A₂₈₀ of 1 mg/mL</th><td>{extOf(p) > 0 ? fmt(extOf(p) / p.mass, 3) : '—'}</td></tr>

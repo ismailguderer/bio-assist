@@ -1,4 +1,5 @@
 import { NumField, Msg, Result, Toolbar, ClearButton, ShareButton, usePersist, parseNum, fmt, fmtVol, MIN_PIPETTE_UL } from '../shared'
+import { dec } from '../decimal'
 
 const INITIAL = { nmol: '', stock: '100', working: '10', workingVol: '100' }
 
@@ -43,7 +44,7 @@ export default function PrimerResuspension() {
         </Result>
       )}
       {dilution && dilution.primer < MIN_PIPETTE_UL && (
-        <Msg kind="warn">Below {MIN_PIPETTE_UL} µL, pipetting is inaccurate. Make a larger working volume.</Msg>
+        <Msg kind="warn">Below {dec(MIN_PIPETTE_UL)} µL, pipetting is inaccurate. Make a larger working volume.</Msg>
       )}
       <Toolbar><ShareButton toolKey="primers" state={s} /><ClearButton onClick={reset} label="Reset" /></Toolbar>
     </div>

@@ -171,6 +171,7 @@ export default function Translate() {
         if (back) {
           const clean = r.seq.replace(/[-.]/g, '') // * stays: a stop gets TRR
           const bt = backTranslate(clean, t)
+          const split = bt.overinclusive.filter((a) => a !== '*')
           // letters with no codon (X, B, Z, J, U, O) and anything that is not a letter code both become NNN
           const noCodon = [...new Set([...invalidChars(clean, 'protein'), ...bt.unknown])]
           return (
@@ -182,7 +183,8 @@ export default function Translate() {
               <SeqBlock label="Back-translation" note="(IUPAC ambiguity codes, 5′→3′)" seq={bt.dna} width={width} />
               <div className="field-hint">
                 Each position lists every base that any codon for that amino acid uses there, so N stands for A, C, G or T.
-                {bt.overinclusive.length > 0 && ` ${bt.overinclusive.join(', ')} need two codon boxes, so their consensus also covers codons of other amino acids.`}
+                {split.length > 0 && ` ${split.join(', ')} ${split.length > 1 ? 'need two codon boxes, so their consensus also covers' : 'needs two codon boxes, so its consensus also covers'} codons of other amino acids.`}
+                {bt.overinclusive.includes('*') && ' No single IUPAC codon covers exactly the stop codons, so the consensus for * also matches codons that code for an amino acid.'}
               </div>
               <Toolbar>
                 <OpenIn toolId="oligo" label="Check as Oligo" text={bt.dna} field="fwd" maxLength={120} extra={{ rev: ' ' }} />

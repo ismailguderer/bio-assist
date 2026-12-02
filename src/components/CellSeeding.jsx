@@ -1,4 +1,5 @@
-import { NumField, SegField, Msg, Result, Toolbar, ClearButton, ShareButton, usePersist, parseNum, fmt, fmtInt, fmtMl } from '../shared'
+import { NumField, SegField, Msg, Result, Toolbar, ClearButton, ShareButton, usePersist, parseNum, fmt, fmtInt, fmtVol, fmtMl, MIN_PIPETTE_UL } from '../shared'
+import { dec } from '../decimal'
 import { PLATES } from '../data'
 
 const INITIAL = {
@@ -96,6 +97,9 @@ export default function CellSeeding() {
             {fmtMl(plan.totalMl)} total for {wells} wells{extra > 0 && ` + ${fmt(extra)}% extra`} ({fmtInt(plan.totalCells)} cells); add {fmtMl(wellVol)} per well
           </div>
         </Result>
+      )}
+      {plan && plan.mediumMl >= 0 && plan.cellsMl * 1000 < MIN_PIPETTE_UL && (
+        <Msg kind="warn">The cell suspension volume is {fmtVol(plan.cellsMl * 1000)} µL. Below {dec(MIN_PIPETTE_UL)} µL, pipetting is inaccurate; dilute the suspension first.</Msg>
       )}
       <Toolbar><ShareButton toolKey="seeding" state={s} /><ClearButton onClick={reset} label="Reset" /></Toolbar>
     </div>

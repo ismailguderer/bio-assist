@@ -1,4 +1,5 @@
 import { NumField, SelectField, SegField, Msg, Toolbar, CopyButton, ClearButton, ShareButton, usePersist, parseNum, fmt, tsv } from '../shared'
+import { dec } from '../decimal'
 import { VOLUME } from '../units'
 
 const NA2HPO4 = {
@@ -88,19 +89,22 @@ export default function BufferRecipes() {
       const h = NA2HPO4[s.hydrate]
       return { name: h.label, amount: showMass((r.mmol / 1000) * h.mw * scale) }
     }
-    return { name: r.name, amount: r.g !== undefined ? showMass(r.g * scale) : showLiquid(r.mL * scale) }
+    return { name: dec(r.name), amount: r.g !== undefined ? showMass(r.g * scale) : showLiquid(r.mL * scale) }
   })
   const liquidMl = scale ? buf.rows.reduce((sum, r) => sum + (r.mL ?? 0) * scale, 0) : 0
   const tooConcentrated = scale && liquidMl >= litres * 1000
   const fill = `to ${fmt(vol)} ${s.volumeUnit}`
 
   const showRecipe = rows && !tooConcentrated
+  // PBS is adjusted at working strength: the concentrate reads lower than the 1× solution
+  const dilutedPH = s.buffer === 'PBS' && strength > 1
+  const pH = buf.pH && dec(dilutedPH ? `${buf.pH} at 1×` : buf.pH)
 
   const text = rows && tsv([
-    [`${strength}× ${s.buffer}`, fill],
+    [`${dec(strength)}× ${s.buffer}`, fill],
     ...rows.map((r) => [r.name, r.amount]),
     ['dH₂O', fill],
-    ...(buf.pH ? [['pH', buf.pH]] : []),
+    ...(pH ? [['pH', pH]] : []),
   ])
 
   return (
@@ -111,7 +115,7 @@ export default function BufferRecipes() {
         <NumField label="Final Volume" value={s.volume} onChange={(volume) => set({ volume })}
           units={Object.keys(VOLUME)} unit={s.volumeUnit} onUnit={(volumeUnit) => set({ volumeUnit })} />
         <SegField label="Strength" value={String(strength)} onChange={(v) => set({ strength: v })}
-          options={buf.strengths.map((x) => ({ value: String(x), label: `${x}×` }))} />
+          options={buf.strengths.map((x) => ({ value: String(x), label: `${dec(x)}×` }))} />
       </div>
       {s.buffer === 'PBS' && (
         <SelectField label="Phosphate Form (Na₂HPO₄)" value={s.hydrate} onChange={(hydrate) => set({ hydrate })}
@@ -119,8 +123,8 @@ export default function BufferRecipes() {
       )}
 
       <div className="result-note" style={{ marginTop: 4, marginBottom: 12, fontStyle: 'italic' }}>
-        Composition at 1×: {buf.final}
-        {strength > 1 && ` (this is a ${strength}× stock; dilute 1:${strength} for use)`}
+        Composition at 1×: {dec(buf.final)}
+        {strength > 1 && ` (this is a ${dec(strength)}× stock; dilute 1:${dec(strength)} for use)`}
       </div>
 
       {vol === null && <Msg>Enter the final volume.</Msg>}
@@ -134,9 +138,10 @@ export default function BufferRecipes() {
                 <tr key={r.name}><td>{r.name}</td><td className="highlight" style={{ textAlign: 'right' }}>{r.amount}</td></tr>
               ))}
               <tr><td>dH₂O</td><td className="highlight" style={{ textAlign: 'right' }}>{fill}</td></tr>
-              {buf.pH && <tr><td>pH</td><td className="highlight" style={{ textAlign: 'right' }}>{buf.pH}</td></tr>}
+              {pH && <tr><td>pH</td><td className="highlight" style={{ textAlign: 'right' }}>{pH}</td></tr>}
             </tbody>
           </table>
+          {dilutedPH && <div className="field-hint">The {dec(strength)}× stock can read lower, about {dec(6.8)}. Check and adjust the pH after diluting to 1×.</div>}
         </>
       )}
       <Toolbar>

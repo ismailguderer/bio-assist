@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { niceTicks, linePath, nearestIndex, placeLabels } from './chartmath'
+import { dec, group } from './decimal'
 
 /** Width of the element in pixels, kept current. The charts draw at that width so text keeps its size on a phone. */
 function useWidth() {
@@ -33,7 +34,6 @@ export function Plot({ title, defaultOpen = false, children }) {
 
 const M = { l: 46, r: 14, t: 14, b: 38 }
 const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null)
-const group = (n) => n.toLocaleString('en-US')
 
 /**
  * One or two lines over a shared x axis, with a crosshair that follows the pointer or the arrow keys and a readout
@@ -41,7 +41,7 @@ const group = (n) => n.toLocaleString('en-US')
  * first. `yDomain` fixes the y range; `hlines` and `vlines` mark reference values.
  */
 export function LineChart({
-  label, series, xDomain, yDomain, xLabel, yLabel, fmtX = group, fmtY = (v) => String(Math.round(v * 10) / 10),
+  label, series, xDomain, yDomain, xLabel, yLabel, fmtX = (v) => group(v), fmtY = (v) => dec(Math.round(v * 10) / 10),
   fmtRead = fmtY, describeX, hlines = [], vlines = [], height = 200,
 }) {
   const [ref, width] = useWidth()

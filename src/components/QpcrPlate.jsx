@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { NumField, SegField, TextField, Msg, Result, Toolbar, CopyButton, ClearButton, ShareButton, usePersist, parseNum, useToolLink, shareQuery, tsv } from '../shared'
+import { group } from '../decimal'
 
 const INITIAL = {
   samples: '', targets: '2', replicates: '3', standards: '0', ntc: '3', plate: '96', chemistry: 'sybr', fill: 'rows',
@@ -20,7 +21,7 @@ function check(s) {
   if (Object.values(v).some((x) => x === null || !Number.isInteger(x) || x < 0)) return { error: 'Use whole numbers of zero or more.' }
   if (v.samples < 1 || v.targets < 1 || v.replicates < 1) return { error: 'Samples, targets, and replicates must be at least 1.' }
   const wells = v.targets * ((v.samples + v.standards) * v.replicates + v.ntc)
-  if (wells > MAX_WELLS) return { error: `This plan needs ${wells.toLocaleString('en-US')} wells; the limit is ${MAX_WELLS.toLocaleString('en-US')}. Split it into separate runs.` }
+  if (wells > MAX_WELLS) return { error: `This plan needs ${group(wells)} wells; the limit is ${group(MAX_WELLS)}. Split it into separate runs.` }
   return { v }
 }
 

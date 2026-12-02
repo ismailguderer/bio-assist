@@ -1,4 +1,5 @@
 import { NumField, Msg, Result, Toolbar, ClearButton, ShareButton, usePersist, parseNum, fmt, fmtVol, MIN_PIPETTE_UL } from '../shared'
+import { dec } from '../decimal'
 import { NUCLEIC } from '../data'
 
 const INITIAL = { vectorBp: '', vectorNg: '50', insertBp: '', ratio: '3', vectorConc: '', insertConc: '' }
@@ -48,7 +49,7 @@ export default function Ligation() {
           <div className="result-note">ng insert = ng vector × (insert bp ÷ vector bp) × ratio</div>
         </Result>
       )}
-      {tiny && <Msg kind="warn">Below {MIN_PIPETTE_UL} µL, pipetting is inaccurate. Dilute the DNA first.</Msg>}
+      {tiny && <Msg kind="warn">Below {dec(MIN_PIPETTE_UL)} µL, pipetting is inaccurate. Dilute the DNA first.</Msg>}
       <Toolbar><ShareButton toolKey="ligation" state={s} /><ClearButton onClick={reset} label="Reset" /></Toolbar>
     </div>
   )

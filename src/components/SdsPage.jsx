@@ -1,4 +1,5 @@
 import { NumField, Msg, Units, Toolbar, CopyButton, ClearButton, ShareButton, usePersist, parseNum, fmt, fmtMl, tsv } from '../shared'
+import { dec } from '../decimal'
 
 const INITIAL = { pct: '12', stackPct: '5', gels: '2', resVol: '5', stackVol: '2', extra: '10' }
 const ACRYLAMIDE_STOCK = 30 // % acrylamide/bis
@@ -31,7 +32,7 @@ function GelTable({ title, rows }) {
       <thead><tr><th>{title}</th><th style={{ textAlign: 'right' }}><Units>Volume</Units></th></tr></thead>
       <tbody>
         {rows.map(([name, ml]) => (
-          <tr key={name}><td>{name}</td><td className="highlight" style={{ textAlign: 'right' }}>{fmtMl(ml)}</td></tr>
+          <tr key={name}><td>{dec(name)}</td><td className="highlight" style={{ textAlign: 'right' }}>{fmtMl(ml)}</td></tr>
         ))}
       </tbody>
     </table>
@@ -50,9 +51,9 @@ export default function SdsPage() {
   }
   const text = res && tsv([
     [`${fmt(v.pct)}% resolving gel`, ''],
-    ...res.res.map(([n, ml]) => [n, fmtMl(ml)]),
+    ...res.res.map(([n, ml]) => [dec(n), fmtMl(ml)]),
     [`${fmt(v.stackPct)}% stacking gel`, ''],
-    ...res.stack.map(([n, ml]) => [n, fmtMl(ml)]),
+    ...res.stack.map(([n, ml]) => [dec(n), fmtMl(ml)]),
   ])
 
   return (

@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useId, useState } from 'react'
+import { dec, getDecimal, group, inputNote, toCanonical, toDisplay } from './decimal'
 
 /** Volumes below this many µL cannot be pipetted accurately. */
 export const MIN_PIPETTE_UL = 0.5
@@ -12,14 +13,6 @@ export function parseNum(text) {
   return /^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(t) ? Number(t) : NaN
 }
 
-/** "2,500" reads as 2500 but could mean 2.5 with a decimal comma. Returns a note, or null. */
-export function commaNote(text) {
-  const raw = String(text ?? '').trim()
-  if (!/^[-+]?[1-9]\d{0,2},\d{3}$/.test(raw)) return null
-  const n = raw.replace(',', '')
-  return `Read "${raw}" as ${n}. For a decimal, type ${raw.replace(',', '.')}.`
-}
-
 const SUP = { '-': '⁻', 0: '⁰', 1: '¹', 2: '²', 3: '³', 4: '⁴', 5: '⁵', 6: '⁶', 7: '⁷', 8: '⁸', 9: '⁹' }
 
 /** General number: `sig` significant digits; scientific notation for very large or small values. */
@@ -29,22 +22,24 @@ export function fmt(n, sig = 4) {
   const a = Math.abs(n)
   if (a >= 1e6 || a < 1e-3) {
     const [m, e] = n.toExponential(sig - 1).split('e')
-    return `${parseFloat(m)} × 10${String(Number(e)).replace(/./g, (c) => SUP[c])}`
+    return dec(`${parseFloat(m)} × 10${String(Number(e)).replace(/./g, (c) => SUP[c])}`)
   }
-  return String(parseFloat(n.toPrecision(sig)))
+  return dec(parseFloat(n.toPrecision(sig)))
 }
 
 /** Pipetting volume in µL: 0.01 µL steps below 10 µL, 0.1 µL above. */
 export function fmtVol(ul) {
   if (!Number.isFinite(ul)) return '—'
-  return String(parseFloat(ul.toFixed(Math.abs(ul) < 10 ? 2 : 1)))
+  // a real but tiny volume must not be printed as 0 (1e-9 and below is floating-point noise)
+  if (Math.abs(ul) > 1e-9 && Math.abs(ul) < 0.005) return fmt(ul, 2)
+  return dec(parseFloat(ul.toFixed(Math.abs(ul) < 10 ? 2 : 1)))
 }
 
 /** Volume in mL shown as µL below 1 mL. */
 export const fmtMl = (ml) => (ml < 1 ? `${fmtVol(ml * 1000)} µL` : `${fmt(ml)} mL`)
 
 /** Whole number with thousands separators. */
-export const fmtInt = (n) => (Number.isFinite(n) ? Math.round(n).toLocaleString('en-US') : '—')
+export const fmtInt = (n) => (Number.isFinite(n) ? group(Math.round(n)) : '—')
 
 /** Rows of cells -> tab-separated text. */
 export const tsv = (rows) => rows.map((r) => r.join('\t')).join('\n')
@@ -173,16 +168,36 @@ export function Chips({ label, values, onPick, suffix = '' }) {
   return (
     <div className="chips" role="group" aria-label={label}>
       {values.map((v) => (
-        <button key={v} type="button" className="chip" onClick={() => onPick(String(v))}>{v}{suffix}</button>
+        <button key={v} type="button" className="chip" onClick={() => onPick(String(v))}>{dec(v)}{suffix}</button>
       ))}
     </div>
   )
+}
+
+/**
+ * A number input in the user's decimal setting over a value kept in point form.
+ * The text stays exactly as typed until the value or the setting changes from outside.
+ */
+export function useNumberText(value, onChange) {
+  const mode = getDecimal()
+  const [typed, setTyped] = useState(null)
+  const text = typed && typed.value === value && typed.mode === mode ? typed.text : toDisplay(value, mode)
+  return {
+    text,
+    note: inputNote(text, mode),
+    onChange: (e) => {
+      const next = toCanonical(e.target.value, mode)
+      setTyped({ text: e.target.value, value: next, mode })
+      onChange(next)
+    },
+  }
 }
 
 /** Text field for numbers with an optional unit picker: segmented up to 4 units, dropdown above. */
 export function NumField({ label, value, onChange, unit, units, onUnit, placeholder, hint, presets, presetSuffix }) {
   const plain = String(label).replace(/[{}]/g, '')
   const id = useId()
+  const input = useNumberText(value, onChange)
   return (
     <div className="field">
       <label className="field-label" htmlFor={id}><Units>{label}</Units></label>
@@ -195,9 +210,9 @@ export function NumField({ label, value, onChange, unit, units, onUnit, placehol
           autoComplete="off"
           spellCheck={false}
           enterKeyHint="next"
-          value={value}
+          value={input.text}
           placeholder={placeholder}
-          onChange={(e) => onChange(e.target.value)}
+          onChange={input.onChange}
         />
         {units && units.length <= 4 && <Seg label={`${plain} unit`} value={unit} options={units} onChange={onUnit} compact />}
         {units && units.length > 4 && (
@@ -207,11 +222,11 @@ export function NumField({ label, value, onChange, unit, units, onUnit, placehol
         )}
       </div>
       {/* one element for everything under the input, so a field has three parts (label, input, tail) that side-by-side fields can share rows for */}
-      {(presets || hint || commaNote(value)) && (
+      {(presets || hint || input.note) && (
         <div className="field-tail">
           {presets && <Chips label={`${plain} presets`} values={presets} onPick={onChange} suffix={presetSuffix} />}
           {hint && <div className="field-hint">{hint}</div>}
-          {commaNote(value) && <div className="field-hint" role="status">{commaNote(value)}</div>}
+          {input.note && <div className="field-hint" role="status">{input.note}</div>}
         </div>
       )}
     </div>

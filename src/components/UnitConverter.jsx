@@ -1,4 +1,5 @@
 import { NumField, SegField, Msg, Result, SolveHint, Toolbar, ClearButton, ShareButton, TextField, usePersist, parseNum, readInputs, fmt, fmtInt, calcPlaceholder } from '../shared'
+import { getDecimal, toDisplay } from '../decimal'
 import { MOLAR, MASS_CONC, toBase, fromBase, inOtherUnits } from '../units'
 import { NUCLEIC } from '../data'
 
@@ -142,7 +143,7 @@ function Speed({ s, set }) {
         <div className="chips" role="group" aria-label="Saved rotors">
           {s.rotors.map((x) => (
             <span key={x.name} className="chip-pair">
-              <button type="button" className="chip" onClick={() => set({ radius: x.radius })}>{x.name} · {x.radius} cm</button>
+              <button type="button" className="chip" onClick={() => set({ radius: x.radius })}>{x.name} · {toDisplay(x.radius, getDecimal())} cm</button>
               <button type="button" className="chip chip-x" aria-label={`Remove ${x.name}`}
                 onClick={() => set({ rotors: s.rotors.filter((y) => y.name !== x.name) })}>×</button>
             </span>
