@@ -207,10 +207,42 @@ const UBQ = 'MQIFVKTLTGKTITLEVEPSDTIENVKAKIQDKEGIPPDQQRLIFAGKQLEDGRTLSDYNIQKESTL
 test('proteinProps: ubiquitin', () => {
   const p = s.proteinProps(UBQ)
   near(p.mass, 8564.84, 0.5, 'mass')
-  near(p.pI, 6.79, 0.05, 'pI (Bjellqvist pK set; ExPASy lists 6.56)')
+  // Ubiquitin (76 aa, N-terminal Met, C-terminal Gly). pK values: Bjellqvist et al. 1994, Electrophoresis 15:529,
+  // Table 1 (doi:10.1002/elps.1150150171). Cross-checked against Expasy ProtParam (6.56).
+  near(p.pI, 6.56, 0.005, 'pI, Bjellqvist 1994 pK values')
   assert.equal(p.extReduced, 1490)
   near(p.gravy, -0.489, 0.01)
-  near(s.netCharge(p.counts, p.pI), 0, 1e-6)
+  near(s.netCharge(p.counts, p.pI, p.ends), 0, 1e-6)
+})
+
+test('pI uses the terminal pK values of Bjellqvist 1994', () => {
+  const pI = (seq) => s.proteinProps(seq).pI
+  near(pI('GAAAG'), 5.525, 0.005, 'unlisted N-terminus: (3.55 + 7.5) / 2')
+  near(pI('GAAAD'), 4.05, 0.005, 'last Asp side chain: (3.55 + 4.55) / 2')
+  near(pI('GAAAE'), 4.15, 0.005, 'last Glu side chain: (3.55 + 4.75) / 2')
+  near(pI('GAAAD*'), 4.05, 0.005, 'a stop is not the last residue')
+  near(pI('MAGKLVHSE'), 6.51, 0.005, 'Met first and Glu last')
+  const p = s.proteinProps('MAGKLVHSE')
+  near(s.chargeCurve(p.counts, p.ends)[70].y, s.netCharge(p.counts, 7, p.ends), 1e-12, 'curve uses the same ends')
+})
+
+test('acetyl and amide ends', () => {
+  const p = (acetyl, amide, seq = 'GAAAD') => s.proteinProps(seq, { acetyl, amide })
+  const q = (x) => s.netCharge(x.counts, 7.4, x.ends)
+  near(p(false, false).pI, 4.05, 0.005)
+  near(p(false, true).pI, 5.775, 0.006, 'last Asp keeps 4.05 behind an amide')
+  assert.equal(p(true, false).pI, null)
+  assert.equal(p(true, true).pI, null)
+  near(q(p(false, false)), -1.44, 0.005)
+  near(q(p(true, false)), -2.0, 0.005)
+  near(q(p(false, true)), -0.44, 0.005)
+  near(q(p(true, true)), -1.0, 0.005)
+  const plain = p(false, false).mass
+  near(p(true, false).mass - plain, 42.037, 0.001)
+  near(p(false, true).mass - plain, -0.985, 0.001)
+  assert.equal(p(false, true, 'GAAAK').pI, null, 'no acidic group left')
+  assert.equal(s.missingCharge(p(false, true, 'GAAAK').counts, p(false, true, 'GAAAK').ends), 'negative')
+  assert.ok(p(true, false, 'GAKAD').pI !== null, 'a Lys keeps a pI after acetylation')
 })
 
 test('hydropathy and charge curves', () => {

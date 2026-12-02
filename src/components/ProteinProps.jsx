@@ -1,12 +1,12 @@
 import { useMemo } from 'react'
 import { TextAreaField, SegField, NumField, Msg, Doi, Result, Toolbar, ClearButton, ShareButton, usePersist, parseNum, fmt, fmtInt } from '../shared'
 import { dec, group } from '../decimal'
-import { detectType, proteinProps, netCharge, hydropathySeries, chargeCurve, toThreeLetter, fromThreeLetter, AMINO, THREE } from '../seq'
+import { detectType, proteinProps, netCharge, missingCharge, hydropathySeries, chargeCurve, toThreeLetter, fromThreeLetter, AMINO, THREE } from '../seq'
 import { Plot, LineChart } from '../charts'
 import { useRecords, RecordNotices, RecordHead, OPEN_PLOTS, SeqBlock, OpenIn } from '../seqparts'
 
-const INITIAL = { text: '', notation: 'one', ph: '7.4', cystines: 'no', a280: '', win: '9' }
-const CHOICES = { notation: ['one', 'three'], cystines: ['no', 'yes'], win: ['7', '9', '19'] }
+const INITIAL = { text: '', notation: 'one', ph: '7.4', cystines: 'no', nterm: 'free', cterm: 'free', a280: '', win: '9' }
+const CHOICES = { notation: ['one', 'three'], cystines: ['no', 'yes'], nterm: ['free', 'acetyl'], cterm: ['free', 'amide'], win: ['7', '9', '19'] }
 
 function Composition({ counts, length }) {
   const half = AMINO.length / 2
@@ -58,11 +58,11 @@ function HydropathyChart({ seq, win }) {
 }
 
 /** Net charge against pH, with the pI and the chosen pH marked. */
-function ChargeChart({ counts, pI, ph }) {
-  const pts = useMemo(() => chargeCurve(counts), [counts])
+function ChargeChart({ counts, ends, pI, ph }) {
+  const pts = useMemo(() => chargeCurve(counts, ends), [counts, ends])
   return (
     <LineChart
-      label={`Net charge of the protein from pH 0 to 14, isoelectric point ${dec(pI.toFixed(2))}`}
+      label={`Net charge of the protein from pH 0 to 14, ${pI === null ? 'no isoelectric point' : `isoelectric point ${dec(pI.toFixed(2))}`}`}
       series={[{ name: 'Net charge', cls: 's1', points: pts }]}
       xDomain={[0, 14]}
       xLabel="pH"
@@ -70,7 +70,7 @@ function ChargeChart({ counts, pI, ph }) {
       fmtX={dec}
       fmtRead={(v) => dec((Math.round(v * 100) / 100).toFixed(2))}
       hlines={[{ y: 0 }]}
-      vlines={[{ x: pI, label: `pI ${dec(pI.toFixed(2))}` }, ...(ph === null ? [] : [{ x: ph, label: `pH ${fmt(ph)}` }])]}
+      vlines={[...(pI === null ? [] : [{ x: pI, label: `pI ${dec(pI.toFixed(2))}` }]), ...(ph === null ? [] : [{ x: ph, label: `pH ${fmt(ph)}` }])]}
       describeX={(p) => `pH ${dec(p.x.toFixed(1))}`}
     />
   )
@@ -83,10 +83,12 @@ export default function ProteinProps() {
   const phOk = ph !== null && !Number.isNaN(ph) && ph >= 0 && ph <= 14
   const a280 = parseNum(s.a280)
   const three = s.notation === 'three'
+  const mods = { acetyl: s.nterm === 'acetyl', amide: s.cterm === 'amide' }
+  const modText = [mods.acetyl && 'Ac-', mods.amide && '-NH₂'].filter(Boolean).join(' and ')
 
   const rows = tooLong ? [] : records.map((r) => {
     const parsed = three ? fromThreeLetter(r.seq) : { seq: r.seq.toUpperCase().replace(/[-*.]/g, ''), bad: [] }
-    return { ...r, seq: parsed.seq, bad: parsed.bad, error: parsed.error, type: three ? 'protein' : detectType(r.seq), props: proteinProps(parsed.seq) }
+    return { ...r, seq: parsed.seq, bad: parsed.bad, error: parsed.error, type: three ? 'protein' : detectType(r.seq), props: proteinProps(parsed.seq, mods) }
   })
   const extOf = (p) => (s.cystines === 'yes' ? p.extOxidised : p.extReduced)
   const first = rows[0]?.props
@@ -103,6 +105,10 @@ export default function ProteinProps() {
         placeholder={three ? 'Met-Ser-Glu-Leu-Ala-Met' : 'MSELAMKLVV\nor FASTA: >name followed by the sequence'}
         hint="One or many sequences. Stop codons (*) and unknown letters are ignored."
       />
+      <div className="grid-2">
+        <SegField label="N-terminus" value={s.nterm} options={[{ value: 'free', label: 'Free' }, { value: 'acetyl', label: 'Acetyl (Ac-)' }]} onChange={(v) => set({ nterm: v })} />
+        <SegField label="C-terminus" value={s.cterm} options={[{ value: 'free', label: 'Free' }, { value: 'amide', label: 'Amide (-NH₂)' }]} onChange={(v) => set({ cterm: v })} />
+      </div>
       <div className="grid-2">
         <NumField label="Net Charge at pH" value={s.ph} onChange={(v) => set({ ph: v })} presets={[5, 7, 7.4, 8]} />
         <SegField label="Cysteines (for ε₂₈₀)" value={s.cystines} options={[{ value: 'no', label: 'Reduced' }, { value: 'yes', label: 'Disulfides' }]} onChange={(v) => set({ cystines: v })} />
@@ -127,13 +133,13 @@ export default function ProteinProps() {
                 <Result>
                   <div className="result-label">MOLECULAR WEIGHT</div>
                   <div className="result-value">{fmt(p.mass, 6)} Da</div>
-                  <div className="result-sub">{fmt(p.mass / 1000, 4)} kDa · {fmtInt(p.length)} amino acids</div>
+                  <div className="result-sub">{fmt(p.mass / 1000, 4)} kDa · {fmtInt(p.length)} amino acids{modText && ` · with ${modText}`}</div>
                   {p.skipped > 0 && <div className="result-note">{p.skipped} character{p.skipped > 1 ? 's' : ''} ignored (stop codons, X or unknown letters).</div>}
                 </Result>
                 <table className="table seq-props">
                   <tbody>
-                    <tr><th scope="row">Isoelectric point (pI)</th><td>{dec(p.pI.toFixed(2))}</td></tr>
-                    {phOk && <tr><th scope="row">Net charge at pH {fmt(ph)}</th><td>{dec(netCharge(p.counts, ph).toFixed(2))}</td></tr>}
+                    <tr><th scope="row">Isoelectric point (pI)</th><td>{p.pI === null ? 'none' : dec(p.pI.toFixed(2))}</td></tr>
+                    {phOk && <tr><th scope="row">Net charge at pH {fmt(ph)}</th><td>{dec(netCharge(p.counts, ph, p.ends).toFixed(2))}</td></tr>}
                     <tr><th scope="row">ε₂₈₀, cysteines reduced</th><td>{fmtInt(p.extReduced)} M⁻¹cm⁻¹</td></tr>
                     <tr><th scope="row">ε₂₈₀, cysteines as disulfides</th><td>{fmtInt(p.extOxidised)} M⁻¹cm⁻¹{p.cysteines < 2 && ' (same: fewer than 2 Cys)'}</td></tr>
                     <tr><th scope="row">A₂₈₀ of 1 mg/mL</th><td>{extOf(p) > 0 ? fmt(extOf(p) / p.mass, 3) : '—'}</td></tr>
@@ -141,6 +147,7 @@ export default function ProteinProps() {
                     <tr><th scope="row">Cysteines / Trp / Tyr</th><td>{p.counts.C} / {p.counts.W} / {p.counts.Y}</td></tr>
                   </tbody>
                 </table>
+                {p.pI === null && <Msg>No {missingCharge(p.counts, p.ends) === 'positive' ? 'positive' : 'acidic'} group is left, so the net charge never reaches zero.</Msg>}
                 {p.extReduced === 0 && p.extOxidised === 0 && <Msg kind="warn">No Trp, Tyr or cystines: this protein barely absorbs at 280 nm. Use A₂₀₅ or a colorimetric assay instead.</Msg>}
                 <Composition counts={p.counts} length={p.length} />
                 <SeqBlock
@@ -154,7 +161,7 @@ export default function ProteinProps() {
             {p && (
               <>
                 <Plot title="Hydropathy along the sequence" defaultOpen={rows.length <= OPEN_PLOTS}><HydropathyChart seq={r.seq} win={Number(s.win)} /></Plot>
-                <Plot title="Net charge against pH" defaultOpen={rows.length <= OPEN_PLOTS}><ChargeChart counts={p.counts} pI={p.pI} ph={phOk ? ph : null} /></Plot>
+                <Plot title="Net charge against pH" defaultOpen={rows.length <= OPEN_PLOTS}><ChargeChart counts={p.counts} ends={p.ends} pI={p.pI} ph={phOk ? ph : null} /></Plot>
               </>
             )}
           </div>
@@ -177,7 +184,7 @@ export default function ProteinProps() {
         </>
       )}
 
-      <div className="field-hint">pI and charge use the pK values of Bjellqvist et al. (<Doi doi="10.1002/elps.11501401163">1993</Doi>, <Doi doi="10.1002/elps.1150150171">1994</Doi>), measured in 8–9.8 M urea and the same wherever the residue sits (N-terminus 7.5, C-terminus 3.55, Asp 4.05, Glu 4.45, His 5.98, Cys 9.0, Tyr 10.0, Lys 10.0, Arg 12.0), so they can differ from other tools by a few tenths. Mass is the average mass of the unmodified chain. ε₂₈₀ follows <Doi doi="10.1002/pro.5560041120">Pace et al. 1995</Doi>.</div>
+      <div className="field-hint">pI and charge use the pK values of Bjellqvist et al. (<Doi doi="10.1002/elps.11501401163">1993</Doi>, <Doi doi="10.1002/elps.1150150171">1994</Doi>), set for 8–9.8 M urea: C-terminus 3.55, Asp 4.05, Glu 4.45, His 5.98, Cys 9.0, Tyr 10.0, Lys 10.0, Arg 12.0. The N-terminus is 7.5, except Ala 7.59, Met 7.0, Ser 6.93, Pro 8.36, Thr 6.82, Val 7.44 and Glu 7.7. The side chain of a last-residue Asp is 4.55, of a last-residue Glu 4.75; the tool assumes that behind an amide both keep the internal value. Results can differ from other tools by a few tenths. Mass is the average mass of the chain, with no modifications other than the ends chosen above. ε₂₈₀ follows <Doi doi="10.1002/pro.5560041120">Pace et al. 1995</Doi>.</div>
       <Toolbar>
         <ShareButton toolKey="protein" state={s} />
         <ClearButton onClick={reset} label="Reset" />

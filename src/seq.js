@@ -560,6 +560,8 @@ const RESIDUE = {
   Y: 163.176, W: 186.2132,
 }
 const WATER = 18.01524
+const ACETYL = 42.0367 // C2H2O added by an N-terminal acetyl group
+const AMIDE = -0.9848 // the C-terminal OH becomes NH2
 export const AMINO = 'ACDEFGHIKLMNPQRSTVWY'
 export const THREE = {
   A: 'Ala', R: 'Arg', N: 'Asn', D: 'Asp', C: 'Cys', Q: 'Gln', E: 'Glu', G: 'Gly', H: 'His', I: 'Ile', L: 'Leu', K: 'Lys',
@@ -571,34 +573,57 @@ const HYDRO = { // Kyte-Doolittle
   P: -1.6, S: -0.8, T: -0.7, W: -0.9, Y: -1.3, V: 4.2,
 }
 
-/** Counts of the 20 amino acids plus what was left out (stops, X, B, Z, J, U, O, gaps). */
+/** Counts of the 20 amino acids, the first and last of them (`ends`), and what was left out (stops, X, B, Z, J, U, O, gaps). */
 export function composition(protein) {
   const counts = Object.fromEntries([...AMINO].map((a) => [a, 0]))
   let skipped = 0
+  const ends = {}
   for (const c of protein.toUpperCase()) {
-    if (c in counts) counts[c]++
-    else skipped++
+    if (c in counts) {
+      counts[c]++
+      ends.first ??= c
+      ends.last = c
+    } else skipped++
   }
-  return { counts, skipped, length: AMINO.split('').reduce((n, a) => n + counts[a], 0) }
+  return { counts, ends, skipped, length: AMINO.split('').reduce((n, a) => n + counts[a], 0) }
 }
 
-/** pK values of Bjellqvist et al. 1993 and 1994. The 1994 paper's separate values for particular N-terminal residues are not used. */
+/** pK values of Bjellqvist et al. 1994, Table 1. The N-terminal 7.5 is for residues the table does not list. */
 const PK = { nterm: 7.5, cterm: 3.55, D: 4.05, E: 4.45, H: 5.98, C: 9.0, Y: 10.0, K: 10.0, R: 12.0 }
+const PK_NTERM = { A: 7.59, M: 7.0, S: 6.93, P: 8.36, T: 6.82, V: 7.44, E: 7.7 }
+/** Side chain of an Asp or Glu that is the last residue. The C-terminal carboxyl group itself stays at PK.cterm. */
+const PK_CTERM_SIDE = { D: 4.55, E: 4.75 }
 
-/** Net charge at `ph` by Henderson–Hasselbalch. */
-export function netCharge(counts, ph) {
+/**
+ * Net charge at `ph` by Henderson–Hasselbalch. `ends` names the first and last residue, as composition() returns them,
+ * and may set `acetyl` (no N-terminal charge) or `amide` (no C-terminal carboxyl).
+ */
+export function netCharge(counts, ph, ends = {}) {
   const pos = (pk, n) => (n / (1 + 10 ** (ph - pk)))
   const neg = (pk, n) => (n / (1 + 10 ** (pk - ph)))
-  return pos(PK.nterm, 1) + pos(PK.K, counts.K) + pos(PK.R, counts.R) + pos(PK.H, counts.H)
-    - neg(PK.cterm, 1) - neg(PK.D, counts.D) - neg(PK.E, counts.E) - neg(PK.C, counts.C) - neg(PK.Y, counts.Y)
+  // a last-residue Asp or Glu moves from the internal pK to its own; that value was set next to a free carboxyl,
+  // so behind an amide the side chain keeps the internal one
+  const last = !ends.amide && ends.last in PK_CTERM_SIDE ? neg(PK_CTERM_SIDE[ends.last], 1) - neg(PK[ends.last], 1) : 0
+  const nterm = ends.acetyl ? 0 : pos(PK_NTERM[ends.first] ?? PK.nterm, 1)
+  const cterm = ends.amide ? 0 : neg(PK.cterm, 1)
+  return nterm + pos(PK.K, counts.K) + pos(PK.R, counts.R) + pos(PK.H, counts.H)
+    - cterm - neg(PK.D, counts.D) - neg(PK.E, counts.E) - neg(PK.C, counts.C) - neg(PK.Y, counts.Y) - last
 }
 
-/** Isoelectric point by bisection on the net charge. */
-export function isoelectricPoint(counts) {
+/** Which sign of charge the chain cannot carry at any pH: 'positive', 'negative', or null when it can carry both. */
+export function missingCharge(counts, ends = {}) {
+  if (ends.acetyl && !(counts.K + counts.R + counts.H)) return 'positive'
+  if (ends.amide && !(counts.D + counts.E + counts.C + counts.Y)) return 'negative'
+  return null
+}
+
+/** Isoelectric point by bisection on the net charge, or null when the net charge never changes sign. */
+export function isoelectricPoint(counts, ends) {
+  if (missingCharge(counts, ends)) return null
   let lo = 0, hi = 14
   for (let i = 0; i < 60; i++) {
     const mid = (lo + hi) / 2
-    if (netCharge(counts, mid) > 0) lo = mid; else hi = mid
+    if (netCharge(counts, mid, ends) > 0) lo = mid; else hi = mid
   }
   return (lo + hi) / 2
 }
@@ -622,28 +647,29 @@ export function hydropathySeries(seq, win = 9, maxPoints = 600) {
 }
 
 /** Net charge against pH from 0 to 14, with the same pK values as netCharge. */
-export function chargeCurve(counts, step = 0.1) {
+export function chargeCurve(counts, ends, step = 0.1) {
   const out = []
   for (let k = 0; k * step <= 14 + 1e-9; k++) {
     const ph = Math.round(k * step * 1e6) / 1e6
-    out.push({ x: ph, y: netCharge(counts, ph) })
+    out.push({ x: ph, y: netCharge(counts, ph, ends) })
   }
   return out
 }
 
 /** Everything the Protein Properties tool shows for one sequence. Stops and unknown letters are ignored (and counted). */
-export function proteinProps(seq) {
-  const { counts, skipped, length } = composition(seq)
+export function proteinProps(seq, { acetyl = false, amide = false } = {}) {
+  const { counts, ends: residues, skipped, length } = composition(seq)
+  const ends = { ...residues, acetyl, amide }
   if (!length) return null
-  let mass = WATER
+  let mass = WATER + (acetyl ? ACETYL : 0) + (amide ? AMIDE : 0)
   let hydro = 0
   for (const a of AMINO) { mass += counts[a] * RESIDUE[a]; hydro += counts[a] * (HYDRO[a] ?? 0) }
   // Pace et al. 1995, 280 nm: Trp 5500, Tyr 1490, cystine 125 per disulfide
   const base = counts.W * 5500 + counts.Y * 1490
   const pairs = Math.floor(counts.C / 2)
   return {
-    counts, skipped, length, mass,
-    pI: isoelectricPoint(counts),
+    counts, ends, skipped, length, mass,
+    pI: isoelectricPoint(counts, ends),
     gravy: hydro / length,
     extReduced: base,
     extOxidised: base + pairs * 125,
