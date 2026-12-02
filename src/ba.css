@@ -142,6 +142,14 @@
 
 .ba .select {
   cursor: pointer;
+  /* own chevron, inset from the edge; a data URI cannot use colour tokens, hence the fixed grey */
+  appearance: none;
+  padding-right: 32px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1.5 1.5L6 6l4.5-4.5' fill='none' stroke='%237c8596' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-position: right 12px center;
+  background-size: 12px 8px;
+  background-repeat: no-repeat;
+  text-overflow: ellipsis;
 }
 
 .ba .input:focus,
@@ -518,7 +526,7 @@
 
 .ba .mm-head {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 11rem) auto;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 14rem) auto;
   gap: 6px;
 }
 
