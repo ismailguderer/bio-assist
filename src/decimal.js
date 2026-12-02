@@ -76,9 +76,9 @@ export function inputNote(text, mode) {
   const asDecimal = String(Number(`${head}.${tail}`))
   const shownDecimal = mode === 'comma' ? asDecimal.replace('.', ',') : asDecimal
   const groupSeparator = mode === 'comma' ? '.' : ','
-  if (separator === groupSeparator) return `Read "${raw}" as ${asThousands}. For a decimal, type ${shownDecimal}.`
+  if (separator === groupSeparator) return `Read "${raw}" as ${asThousands}.\nFor a decimal, type ${shownDecimal}.`
   // the decimal separator followed by three digits ending in 0 is how thousands look elsewhere
-  return tail.endsWith('0') ? `Read "${raw}" as ${shownDecimal}. For thousands, type ${asThousands}.` : null
+  return tail.endsWith('0') ? `Read "${raw}" as ${shownDecimal}.\nFor thousands, type ${asThousands}.` : null
 }
 
 /** Applies the setting to an already formatted number, such as "1.50" or "pI 6.79". */

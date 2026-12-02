@@ -103,7 +103,7 @@ function ComponentRow({ c, onChange, onRemove }) {
         </div>
       )}
       {c.kind === 'fill' && <div className="mm-note">Fills each reaction up to the reaction volume.</div>}
-      {notes.map((n, i) => <div key={i} className="field-hint" role="status">{n}</div>)}
+      {notes.map((n, i) => <div key={i} className="field-hint input-note" role="status">{n}</div>)}
     </div>
   )
 }

@@ -42,10 +42,10 @@ test('a value typed in one mode reads the same in the other', () => {
 })
 
 test('ambiguous spellings get a note', () => {
-  assert.equal(inputNote('2,500', 'point'), 'Read "2,500" as 2500. For a decimal, type 2.5.')
-  assert.equal(inputNote('50.000', 'point'), 'Read "50.000" as 50. For thousands, type 50000.')
-  assert.equal(inputNote('1.500', 'comma'), 'Read "1.500" as 1500. For a decimal, type 1,5.')
-  assert.equal(inputNote('50,000', 'comma'), 'Read "50,000" as 50. For thousands, type 50000.')
+  assert.equal(inputNote('2,500', 'point'), 'Read "2,500" as 2500.\nFor a decimal, type 2.5.')
+  assert.equal(inputNote('50.000', 'point'), 'Read "50.000" as 50.\nFor thousands, type 50000.')
+  assert.equal(inputNote('1.500', 'comma'), 'Read "1.500" as 1500.\nFor a decimal, type 1,5.')
+  assert.equal(inputNote('50,000', 'comma'), 'Read "50,000" as 50.\nFor thousands, type 50000.')
   for (const clear of ['0.500', '1.234', '12.5', '1500', '', 'abc']) assert.equal(inputNote(clear, 'point'), null, clear)
 })
 

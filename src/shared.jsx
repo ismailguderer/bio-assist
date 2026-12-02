@@ -226,7 +226,7 @@ export function NumField({ label, value, onChange, unit, units, onUnit, placehol
         <div className="field-tail">
           {presets && <Chips label={`${plain} presets`} values={presets} onPick={onChange} suffix={presetSuffix} />}
           {hint && <div className="field-hint">{hint}</div>}
-          {input.note && <div className="field-hint" role="status">{input.note}</div>}
+          {input.note && <div className="field-hint input-note" role="status">{input.note}</div>}
         </div>
       )}
     </div>

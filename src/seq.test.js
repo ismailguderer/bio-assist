@@ -245,6 +245,33 @@ test('acetyl and amide ends', () => {
   assert.ok(p(true, false, 'GAKAD').pI !== null, 'a Lys keeps a pI after acetylation')
 })
 
+test('end groups written in the sequence are not counted as residues', () => {
+  const read = (text) => s.readTermini(s.parseRecords(s.markTermini(text))[0].seq)
+  const cases = {
+    'Ac-GAAAD-NH2': ['GAAAD', true, true],
+    'Ac-GAAAD-NH₂': ['GAAAD', true, true],
+    'AC-GAAAD-CONH2': ['GAAAD', true, true],
+    'Ac-GAAAD': ['GAAAD', true, undefined],
+    'GAAAD-amide': ['GAAAD', undefined, true],
+    'H-GAAAD-OH': ['GAAAD', false, false],
+    'H2N-GAAAD-COOH': ['GAAAD', false, false],
+    'H-GAAAD-NH2': ['GAAAD', false, true],
+    'Ac-Gly-Ala-NH2': ['Gly-Ala', true, true],
+    '>x\nAc-GAA\nAD-NH2': ['GAAAD', true, true],
+    'GAAAD': ['GAAAD', undefined, undefined],
+    'AC-DEF': ['AC-DEF', undefined, undefined],
+    'H-GAAAD': ['H-GAAAD', undefined, undefined],
+  }
+  for (const [text, [seq, acetyl, amide]] of Object.entries(cases)) assert.deepEqual(read(text), { seq, acetyl, amide }, text)
+})
+
+test('no DNA warning for a short peptide', () => {
+  assert.equal(s.looksNucleic('GAAAD'), false)
+  assert.equal(s.looksNucleic('GAAAG'), false)
+  assert.equal(s.looksNucleic('ATGGCCAAGT'), true)
+  assert.equal(s.looksNucleic('MSELAMKLVV'), false)
+})
+
 test('hydropathy and charge curves', () => {
   assert.equal(s.hydropathySeries('AAAA', 9).length, 0)
   const h = s.hydropathySeries('IIIIIAAAAA', 5)

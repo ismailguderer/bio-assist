@@ -189,6 +189,10 @@
   color: var(--text-muted);
 }
 
+.ba .input-note {
+  white-space: pre-line;
+}
+
 .ba .field-hint strong {
   color: var(--text-primary);
   font-weight: 600;

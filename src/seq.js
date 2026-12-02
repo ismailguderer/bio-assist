@@ -228,6 +228,12 @@ export function detectType(seq) {
   return 'protein'
 }
 
+/** True for DNA or RNA of ten letters or more. */
+export function looksNucleic(seq) {
+  const type = detectType(seq)
+  return (type === 'dna' || type === 'rna') && seq.replace(/[-*.]/g, '').length >= 10
+}
+
 export const TYPE_NAME = { dna: 'DNA', rna: 'RNA', protein: 'Protein', empty: '—' }
 
 /** Characters that do not belong to the given type; returns the unique offenders. */
@@ -560,8 +566,8 @@ const RESIDUE = {
   Y: 163.176, W: 186.2132,
 }
 const WATER = 18.01524
-const ACETYL = 42.0367 // C2H2O added by an N-terminal acetyl group
-const AMIDE = -0.9848 // the C-terminal OH becomes NH2
+const ACETYL = 42.0367 // mass added by acetylation
+const AMIDE = -0.9848 // mass change on amidation
 export const AMINO = 'ACDEFGHIKLMNPQRSTVWY'
 export const THREE = {
   A: 'Ala', R: 'Arg', N: 'Asn', D: 'Asp', C: 'Cys', Q: 'Gln', E: 'Glu', G: 'Gly', H: 'His', I: 'Ile', L: 'Leu', K: 'Lys',
@@ -571,6 +577,33 @@ const ONE = Object.fromEntries(Object.entries(THREE).map(([k, v]) => [v.toUpperC
 const HYDRO = { // Kyte-Doolittle
   A: 1.8, R: -4.5, N: -3.5, D: -3.5, C: 2.5, Q: -3.5, E: -3.5, G: -0.4, H: -3.2, I: 4.5, L: 3.8, K: -3.9, M: 1.9, F: 2.8,
   P: -1.6, S: -0.8, T: -0.7, W: -0.9, Y: -1.3, V: 4.2,
+}
+
+/** Rewrites H2N-, -NH2 and -COOH as H-, -amide and -OH, outside header lines. */
+export function markTermini(text) {
+  return String(text ?? '').split('\n').map((line) => (/^\s*[>@]/.test(line) ? line : line
+    .replace(/^(\s*)(?:H2N|H₂N|NH2|NH₂)-/i, '$1H-')
+    .replace(/-(?:CO)?NH[2₂](\s*)$/i, '-amide$1')
+    .replace(/-COOH(\s*)$/i, '-OH$1'))).join('\n')
+}
+
+/** Splits end groups (H-, Ac-, -OH, -amide) off a sequence; `acetyl` and `amide` are undefined when not written. */
+export function readTermini(seq) {
+  let out = seq, acetyl, amide
+  const tail = out.match(/-(amide|OH)$/i)
+  if (tail) {
+    amide = tail[1].toLowerCase() === 'amide'
+    out = out.slice(0, tail.index)
+  }
+  // "AC-" and "H-" count only with an end group on the other side ("Ac-" always counts)
+  if (/^Ac-/.test(out) || (tail && /^ac-/i.test(out))) {
+    acetyl = true
+    out = out.slice(3)
+  } else if (tail && /^H-/.test(out)) {
+    acetyl = false
+    out = out.slice(2)
+  }
+  return { seq: out, acetyl, amide }
 }
 
 /** Counts of the 20 amino acids, the first and last of them (`ends`), and what was left out (stops, X, B, Z, J, U, O, gaps). */
@@ -588,21 +621,17 @@ export function composition(protein) {
   return { counts, ends, skipped, length: AMINO.split('').reduce((n, a) => n + counts[a], 0) }
 }
 
-/** pK values of Bjellqvist et al. 1994, Table 1. The N-terminal 7.5 is for residues the table does not list. */
+/** pK values of Bjellqvist et al. 1994, Table 1; nterm 7.5 for unlisted residues. */
 const PK = { nterm: 7.5, cterm: 3.55, D: 4.05, E: 4.45, H: 5.98, C: 9.0, Y: 10.0, K: 10.0, R: 12.0 }
 const PK_NTERM = { A: 7.59, M: 7.0, S: 6.93, P: 8.36, T: 6.82, V: 7.44, E: 7.7 }
-/** Side chain of an Asp or Glu that is the last residue. The C-terminal carboxyl group itself stays at PK.cterm. */
+/** Side chain of a C-terminal Asp or Glu. */
 const PK_CTERM_SIDE = { D: 4.55, E: 4.75 }
 
-/**
- * Net charge at `ph` by Henderson–Hasselbalch. `ends` names the first and last residue, as composition() returns them,
- * and may set `acetyl` (no N-terminal charge) or `amide` (no C-terminal carboxyl).
- */
+/** Net charge at `ph` by Henderson–Hasselbalch; `ends` holds the first and last residue, `acetyl` and `amide`. */
 export function netCharge(counts, ph, ends = {}) {
   const pos = (pk, n) => (n / (1 + 10 ** (ph - pk)))
   const neg = (pk, n) => (n / (1 + 10 ** (pk - ph)))
-  // a last-residue Asp or Glu moves from the internal pK to its own; that value was set next to a free carboxyl,
-  // so behind an amide the side chain keeps the internal one
+  // C-terminal Asp or Glu side chain, free C-terminus only
   const last = !ends.amide && ends.last in PK_CTERM_SIDE ? neg(PK_CTERM_SIDE[ends.last], 1) - neg(PK[ends.last], 1) : 0
   const nterm = ends.acetyl ? 0 : pos(PK_NTERM[ends.first] ?? PK.nterm, 1)
   const cterm = ends.amide ? 0 : neg(PK.cterm, 1)
@@ -610,7 +639,7 @@ export function netCharge(counts, ph, ends = {}) {
     - cterm - neg(PK.D, counts.D) - neg(PK.E, counts.E) - neg(PK.C, counts.C) - neg(PK.Y, counts.Y) - last
 }
 
-/** Which sign of charge the chain cannot carry at any pH: 'positive', 'negative', or null when it can carry both. */
+/** 'positive' or 'negative' when the chain has no group with that charge, else null. */
 export function missingCharge(counts, ends = {}) {
   if (ends.acetyl && !(counts.K + counts.R + counts.H)) return 'positive'
   if (ends.amide && !(counts.D + counts.E + counts.C + counts.Y)) return 'negative'

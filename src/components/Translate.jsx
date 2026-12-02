@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { TextAreaField, SegField, SelectField, NumField, Msg, Ref, Toolbar, ClearButton, ShareButton, CopyButton, usePersist, parseNum, fmtInt } from '../shared'
-import { detectType, invalidChars, sixFrames, findOrfs, backTranslate, CODE_TABLES, codeTable, parseCustomCode, formatCode, frameRisks } from '../seq'
+import { detectType, looksNucleic, invalidChars, sixFrames, findOrfs, backTranslate, CODE_TABLES, codeTable, parseCustomCode, formatCode, frameRisks } from '../seq'
 import { Plot, OrfMap } from '../charts'
 import { useRecords, RecordNotices, RecordHead, ReadInfo, QualityPlot, OPEN_PLOTS, SeqBlock, OpenIn, fasta } from '../seqparts'
 
@@ -178,7 +178,7 @@ export default function Translate() {
             <div key={i} className="seq-rec">
               <RecordHead index={i} name={r.name}>{clean.length} aa → {clean.length * 3} nt</RecordHead>
               <ReadInfo r={r} />
-              {detectType(r.seq) !== 'protein' && <Msg kind="warn">This looks like DNA or RNA. Switch the direction to DNA → Protein to translate it.</Msg>}
+              {looksNucleic(r.seq) && <Msg kind="warn">This looks like DNA or RNA. Switch the direction to DNA → Protein to translate it.</Msg>}
               {noCodon.length > 0 && <Msg kind="warn">No codon for: {noCodon.join(' ')}. Each becomes NNN.</Msg>}
               <SeqBlock label="Back-translation" note="(IUPAC ambiguity codes, 5′→3′)" seq={bt.dna} width={width} />
               <div className="field-hint">

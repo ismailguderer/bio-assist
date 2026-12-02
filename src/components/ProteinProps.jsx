@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { TextAreaField, SegField, NumField, Msg, Doi, Result, Toolbar, ClearButton, ShareButton, usePersist, parseNum, fmt, fmtInt } from '../shared'
 import { dec, group } from '../decimal'
-import { detectType, proteinProps, netCharge, missingCharge, hydropathySeries, chargeCurve, toThreeLetter, fromThreeLetter, AMINO, THREE } from '../seq'
+import { looksNucleic, markTermini, readTermini, proteinProps, netCharge, missingCharge, hydropathySeries, chargeCurve, toThreeLetter, fromThreeLetter, AMINO, THREE } from '../seq'
 import { Plot, LineChart } from '../charts'
 import { useRecords, RecordNotices, RecordHead, OPEN_PLOTS, SeqBlock, OpenIn } from '../seqparts'
 
@@ -78,17 +78,25 @@ function ChargeChart({ counts, ends, pI, ph }) {
 
 export default function ProteinProps() {
   const [s, set, reset] = usePersist('protein', INITIAL, CHOICES)
-  const { records, hidden, tooLong } = useRecords(s.text)
+  const { records, hidden, tooLong } = useRecords(markTermini(s.text))
   const ph = parseNum(s.ph)
   const phOk = ph !== null && !Number.isNaN(ph) && ph >= 0 && ph <= 14
   const a280 = parseNum(s.a280)
   const three = s.notation === 'three'
   const mods = { acetyl: s.nterm === 'acetyl', amide: s.cterm === 'amide' }
-  const modText = [mods.acetyl && 'Ac-', mods.amide && '-NH₂'].filter(Boolean).join(' and ')
 
   const rows = tooLong ? [] : records.map((r) => {
-    const parsed = three ? fromThreeLetter(r.seq) : { seq: r.seq.toUpperCase().replace(/[-*.]/g, ''), bad: [] }
-    return { ...r, seq: parsed.seq, bad: parsed.bad, error: parsed.error, type: three ? 'protein' : detectType(r.seq), props: proteinProps(parsed.seq, mods) }
+    const ends = readTermini(r.seq)
+    const parsed = three ? fromThreeLetter(ends.seq) : { seq: ends.seq.toUpperCase().replace(/[-*.]/g, ''), bad: [] }
+    // written end groups override the buttons
+    const used = { acetyl: ends.acetyl ?? mods.acetyl, amide: ends.amide ?? mods.amide }
+    const written = [
+      ends.acetyl !== undefined && (ends.acetyl ? 'Ac-' : 'H-'),
+      ends.amide !== undefined && (ends.amide ? '-NH₂' : '-OH'),
+    ].filter(Boolean).join(' and ')
+    const nucleic = !three && !written && looksNucleic(ends.seq)
+    const modText = [used.acetyl && 'Ac-', used.amide && '-NH₂'].filter(Boolean).join(' and ')
+    return { ...r, seq: parsed.seq, bad: parsed.bad, error: parsed.error, written, nucleic, modText, props: proteinProps(parsed.seq, used) }
   })
   const extOf = (p) => (s.cystines === 'yes' ? p.extOxidised : p.extReduced)
   const first = rows[0]?.props
@@ -126,14 +134,15 @@ export default function ProteinProps() {
             <RecordHead index={i} name={r.name}>{group(p ? p.length : 0)} aa</RecordHead>
             {r.error && <Msg kind="error">{r.error}</Msg>}
             {r.bad.length > 0 && <Msg kind="warn">Not a three-letter amino acid code: {r.bad.join(' ')}.</Msg>}
-            {!three && r.type !== 'protein' && r.type !== 'empty' && <Msg kind="warn">This looks like DNA or RNA. Use Translate &amp; ORFs to get the protein first.</Msg>}
+            {r.written && <Msg>Read {r.written} from the sequence as end groups, not amino acids. This overrides the buttons above.</Msg>}
+            {r.nucleic && <Msg kind="warn">This looks like DNA or RNA. Use Translate &amp; ORFs to get the protein first.</Msg>}
             {!p && !r.bad.length && !r.error && <Msg kind="error">No amino acids found in this sequence.</Msg>}
             {p && (
               <>
                 <Result>
                   <div className="result-label">MOLECULAR WEIGHT</div>
                   <div className="result-value">{fmt(p.mass, 6)} Da</div>
-                  <div className="result-sub">{fmt(p.mass / 1000, 4)} kDa · {fmtInt(p.length)} amino acids{modText && ` · with ${modText}`}</div>
+                  <div className="result-sub">{fmt(p.mass / 1000, 4)} kDa · {fmtInt(p.length)} amino acids{r.modText && ` · with ${r.modText}`}</div>
                   {p.skipped > 0 && <div className="result-note">{p.skipped} character{p.skipped > 1 ? 's' : ''} ignored (stop codons, X or unknown letters).</div>}
                 </Result>
                 <table className="table seq-props">
