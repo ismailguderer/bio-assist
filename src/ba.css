@@ -391,6 +391,9 @@
   color: var(--text-secondary);
 }
 
+/* space between a message and the fields below it */
+.ba .msg + [class^='grid-'] { margin-top: 14px; }
+
 .ba .msg-warn {
   border: 1px solid #d97706;
   color: var(--warn-text);

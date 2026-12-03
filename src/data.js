@@ -24,7 +24,7 @@ export const COMPOUNDS = [
   ['Urea', 60.06],
 ]
 
-/** Concentrated stock reagents: % w/w, density (g/mL), MW (g/mol). */
+/** Concentrated stock reagents: % w/w, density (g/mL), MW (g/mol). Hazard texts follow Carl Roth SDS 8655, 1N1E, 9681 and 4227. */
 export const REAGENTS = [
   { name: 'Hydrochloric acid 37%', pct: 37, density: 1.19, mw: 36.46, acid: true },
   { name: 'Sulfuric acid 96%', pct: 96, density: 1.84, mw: 98.08, acid: true },
@@ -32,10 +32,14 @@ export const REAGENTS = [
   { name: 'Phosphoric acid 85%', pct: 85, density: 1.685, mw: 98.0, acid: true },
   { name: 'Acetic acid, glacial', pct: 99.7, density: 1.049, mw: 60.05, acid: true },
   { name: 'Formic acid 98%', pct: 98, density: 1.22, mw: 46.03, acid: true },
-  { name: 'Ammonia solution 25%', pct: 25, density: 0.91, mw: 17.03 },
-  { name: 'Sodium hydroxide 50%', pct: 50, density: 1.52, mw: 40.0 },
-  { name: 'Hydrogen peroxide 30%', pct: 30, density: 1.11, mw: 34.01 },
-  { name: 'β-Mercaptoethanol', pct: 99, density: 1.114, mw: 78.13 },
+  { name: 'Ammonia solution 25%', pct: 25, density: 0.91, mw: 17.03,
+    hazard: 'Causes severe skin burns and eye damage, irritates the airways, very toxic to aquatic life. Use a fume hood; wear gloves and eye protection.' },
+  { name: 'Sodium hydroxide 50%', pct: 50, density: 1.52, mw: 40.0,
+    hazard: 'Causes severe skin burns and eye damage, may corrode metals. Wear gloves and eye protection.' },
+  { name: 'Hydrogen peroxide 30%', pct: 30, density: 1.11, mw: 34.01,
+    hazard: 'Causes serious eye damage, harmful if swallowed or inhaled. Wear gloves and eye protection; keep away from heat, metals and organic substances.' },
+  { name: 'β-Mercaptoethanol', pct: 99, density: 1.114, mw: 78.13,
+    hazard: 'Fatal in contact with skin, toxic if swallowed or inhaled, causes serious eye damage, very toxic to aquatic life. Use a fume hood; wear butyl rubber gloves and eye protection.' },
 ]
 
 /** Nucleic acid molecular weight (g/mol) from length: a mean residue mass per base or base pair plus a constant for the ends. */

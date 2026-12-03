@@ -2,7 +2,7 @@ import { NumField, SelectField, Msg, Result, Toolbar, ClearButton, ShareButton, 
 import { MOLAR, VOLUME } from '../units'
 import { REAGENTS } from '../data'
 
-const INITIAL = { reagent: REAGENTS[0].name, pct: String(REAGENTS[0].pct), density: String(REAGENTS[0].density), mw: String(REAGENTS[0].mw), acid: '', target: '', targetUnit: 'M', volume: '', volumeUnit: 'mL' }
+const INITIAL = { reagent: REAGENTS[0].name, pct: String(REAGENTS[0].pct), density: String(REAGENTS[0].density), mw: String(REAGENTS[0].mw), acid: '', from: '', target: '', targetUnit: 'M', volume: '', volumeUnit: 'mL' }
 
 const CHOICES = { reagent: ['', ...REAGENTS.map((r) => r.name)], targetUnit: ['M', 'mM'], volumeUnit: Object.keys(VOLUME) }
 
@@ -15,6 +15,8 @@ export default function Reagents() {
   const volume = parseNum(s.volume)
   const preset = REAGENTS.find((r) => r.name === s.reagent)
   const acid = preset ? !!preset.acid : s.acid === '1'
+  const from = preset ? preset.name : s.from // preset behind custom numbers
+  const hazard = REAGENTS.find((r) => r.name === from)?.hazard
 
   const valid = pct > 0 && pct <= 100 && density > 0 && mw > 0
   // mol/L = (% / 100) × density (g/mL) × 1000 mL/L ÷ MW (g/mol)
@@ -29,15 +31,16 @@ export default function Reagents() {
 
   const pick = (name) => {
     const r = REAGENTS.find((x) => x.name === name)
-    set(r ? { reagent: name, acid: r.acid ? '1' : '', pct: String(r.pct), density: String(r.density), mw: String(r.mw) } : { reagent: '', acid: '' })
+    set(r ? { reagent: name, acid: r.acid ? '1' : '', from: '', pct: String(r.pct), density: String(r.density), mw: String(r.mw) } : { reagent: '', acid: '', from: '' })
   }
-  // editing a preset's numbers makes it custom but keeps the acid warning
-  const edit = (patch) => set({ ...patch, reagent: '', acid: acid ? '1' : '' })
+  // editing a preset's numbers makes it custom but keeps its warnings
+  const edit = (patch) => set({ ...patch, reagent: '', acid: acid ? '1' : '', from })
 
   return (
     <div>
       <SelectField label="Reagent" value={preset ? s.reagent : ''} onChange={pick}
         options={[...REAGENTS.map((r) => r.name), { value: '', label: 'Custom' }]} />
+      {hazard && <Msg kind="warn">{hazard} Check your supplier&apos;s safety data sheet.</Msg>}
       <div className="grid-3">
         <NumField label="Purity (% w/w)" value={s.pct} onChange={(v) => edit({ pct: v })} />
         <NumField label="Density (g/mL)" value={s.density} onChange={(v) => edit({ density: v })} />
