@@ -64,3 +64,11 @@ Forks deploy the standalone app to their own GitHub Pages; the site rebuild step
 - React 18
 - Vite 8
 - Self-hosted fonts (Fontsource), no external requests
+
+## License
+
+Copyright (c) 2026 İsmail Güderer
+
+BIO-ASSIST is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License, version 3 or (at your option) any later version. It is distributed without any warranty. See [LICENSE](LICENSE).
+
+Third-party components keep their own licenses: React (MIT), IBM Plex Sans and JetBrains Mono (SIL Open Font License 1.1).
