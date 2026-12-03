@@ -120,7 +120,10 @@ export function usePersist(key, initial, choices = {}) {
       // drop the text (an older, smaller text must not come back in its place either)
       const slim = {}
       for (const [k, v] of Object.entries(state)) slim[k] = typeof v === 'string' && v.length > PERSIST_MAX ? '' : v
-      localStorage.setItem(`ba:${key}`, JSON.stringify(slim))
+      // untouched fields are not stored
+      const json = JSON.stringify(slim)
+      if (json === JSON.stringify(initial)) localStorage.removeItem(`ba:${key}`)
+      else localStorage.setItem(`ba:${key}`, json)
     } catch {}
   }, [key, state, held])
   useEffect(() => {
