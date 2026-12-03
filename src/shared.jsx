@@ -1,3 +1,4 @@
+import { toolHref, linkQuery, cleanHref } from './links'
 import { createContext, useContext, useEffect, useId, useState } from 'react'
 import { dec, getDecimal, group, inputNote, toCanonical, toDisplay } from './decimal'
 
@@ -53,7 +54,7 @@ export function Units({ children }) {
 
 /** Builds links between tools; ToolHost provides the variant for the current page. */
 export const ToolContext = createContext({
-  hrefFor: (id, query = '') => `${location.pathname}${query ? `?${query}` : ''}#${id}`,
+  hrefFor: (id, query = '') => toolHref(id, query, undefined, location.pathname),
 })
 export const useToolLink = () => useContext(ToolContext).hrefFor
 
@@ -66,10 +67,10 @@ const SHARED_LISTS = ['components']
 /** Saved data kept when a crashed tool is reset: user-made templates and rotors. */
 export const USER_DATA = ['saved', 'rotors']
 
-/** Shareable fields of `state` from a ?tool=<key>&… query. */
+/** Shareable fields of `state` from a tool=<key>&… link. */
 function fromQuery(key, initial) {
   try {
-    const q = new URLSearchParams(location.search)
+    const q = new URLSearchParams(linkQuery(location))
     if (q.get('tool') !== key) return null
     const patch = {}
     for (const k of Object.keys(initial)) {
@@ -91,7 +92,7 @@ export const LinkNoticeContext = createContext(null)
 
 /**
  * Object state persisted in localStorage under `ba:<key>`.
- * A ?tool=<key>&field=value query overrides saved values, then is removed from the address.
+ * A tool=<key>&field=value link overrides saved values, then is removed from the address.
  * Those values stay unsaved until the user keeps them (notice buttons) or edits a field.
  * `choices` maps a field to its allowed values (an array, or a function of the state); anything else
  * from storage or a link falls back to the initial value.
@@ -123,7 +124,7 @@ export function usePersist(key, initial, choices = {}) {
     } catch {}
   }, [key, state, held])
   useEffect(() => {
-    if (fromUrl) history.replaceState(null, '', location.pathname + location.hash)
+    if (fromUrl) history.replaceState(null, '', cleanHref(location))
   }, [fromUrl])
   useEffect(() => {
     if (!held) return

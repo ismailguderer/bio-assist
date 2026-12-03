@@ -8,7 +8,7 @@ const THEMES = ['auto', 'light', 'dark']
 const THEME_LABEL = { auto: 'Auto', light: 'Light', dark: 'Dark' }
 
 const routeFromHash = () => {
-  const id = window.location.hash.slice(1)
+  const id = window.location.hash.slice(1).split('?')[0]
   return TOOLS.some((t) => t.id === id) ? id : null
 }
 

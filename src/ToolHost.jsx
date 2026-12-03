@@ -1,6 +1,7 @@
 import { Component, useEffect, useMemo, useState } from 'react'
 import { browserDecimal, getDecimal, onDecimalChange, setDecimal, storedDecimal } from './decimal'
 import { PANELS } from './registry'
+import { toolHref, linkQuery, cleanHref } from './links'
 import { LinkNoticeContext, Msg, Toolbar, ToolContext, USER_DATA } from './shared'
 
 /** A stale saved value or an edited link must not blank the page: offer to reset the tool instead. */
@@ -19,7 +20,7 @@ class ToolBoundary extends Component {
     } catch {
       try { localStorage.removeItem(`ba:${this.props.id}`) } catch {}
     }
-    try { history.replaceState(null, '', location.pathname + location.hash) } catch {}
+    try { history.replaceState(null, '', cleanHref(location)) } catch {}
     this.setState({ failed: false })
   }
   render() {
@@ -46,15 +47,20 @@ function nextFieldOnEnter(e) {
 
 /**
  * One tool, ready to embed. `base` set: tools live at <base><id>/ (e.g. /bio-assist/molarity/);
- * not set: tools are addressed by #id on the current page.
+ * not set: tools are addressed by #id on the current page. Shared values follow the #, see links.js.
  */
 export default function ToolHost({ id, base }) {
   const Panel = PANELS[id]
   const link = useMemo(() => ({
-    hrefFor: base
-      ? (toolId, query = '') => `${base}${toolId}/${query ? `?${query}` : ''}`
-      : (toolId, query = '') => `${location.pathname}${query ? `?${query}` : ''}#${toolId}`,
+    hrefFor: (toolId, query = '') => toolHref(toolId, query, base, location.pathname),
   }), [base])
+  // reload the tool when a link to it is opened on this page
+  const [opened, setOpened] = useState(0)
+  useEffect(() => {
+    const onHash = () => { if (new URLSearchParams(linkQuery(location)).get('tool') === id) setOpened((n) => n + 1) }
+    window.addEventListener('hashchange', onHash)
+    return () => window.removeEventListener('hashchange', onHash)
+  }, [id])
   const [linkNotice, setLinkNotice] = useState(null)
   // a change of the decimal setting re-renders the tool, which then formats everything again
   const [, setSetting] = useState(() => `${getDecimal()} ${storedDecimal()}`)
@@ -83,7 +89,7 @@ export default function ToolHost({ id, base }) {
               </Toolbar>
             </div>
           )}
-          <ToolBoundary id={id}><Panel /></ToolBoundary>
+          <ToolBoundary key={opened} id={id}><Panel /></ToolBoundary>
         </div>
       </LinkNoticeContext.Provider>
     </ToolContext.Provider>
