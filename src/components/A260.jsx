@@ -6,10 +6,11 @@ const INITIAL = { molecule: 'Custom', factor: '', a260: '', dilution: '1', path:
 const CHOICES = { molecule: ['Custom', ...Object.keys(FACTORS)] }
 const LOW_SIGNAL = 0.1
 
+// no 260/280 check for other factors (oligos)
 function purity(molecule, r280, r230) {
   const notes = []
   const target = molecule === 'RNA' ? 2.0 : 1.8
-  if (r280 !== null) {
+  if (molecule && r280 !== null) {
     if (r280 < target - 0.1) notes.push(`260/280 of ${fmt(r280, 3)} is low (expected about ${dec(target)}): possible protein or phenol carryover.`)
     else if (r280 > target + 0.2) notes.push(`260/280 of ${fmt(r280, 3)} is high: check the blank, or RNA contamination in DNA.`)
   }
@@ -43,7 +44,9 @@ export default function A260() {
       }
     }
   }
-  const notes = res ? purity(s.molecule, res.r280, res.r230) : []
+  // under Custom, a standard factor says which molecule it is
+  const kind = s.molecule === 'Custom' ? Object.keys(FACTORS).find((k) => FACTORS[k] === factor) : s.molecule
+  const notes = res ? purity(kind, res.r280, res.r230) : []
 
   return (
     <div>

@@ -51,7 +51,8 @@ export default function CellSeeding() {
     }
   }
 
-  const pickPlate = (plate) => set({ plate, wells: String(PLATES[plate].wells), wellVol: String(PLATES[plate].volume) })
+  // cells per well belongs to one plate size, so another plate asks for it again
+  const pickPlate = (plate) => set({ plate, wells: String(PLATES[plate].wells), wellVol: String(PLATES[plate].volume), ...(plate !== s.plate && { perWell: '' }) })
 
   return (
     <div>
@@ -62,7 +63,8 @@ export default function CellSeeding() {
         <div className="grid-2">
           <NumField label="Live Cells Counted" value={s.live} onChange={(v) => set({ live: v })} />
           <NumField label="Dead Cells (optional)" value={s.dead} onChange={(v) => set({ dead: v })} />
-          <NumField label="Squares Counted" value={s.squares} onChange={(v) => set({ squares: v })} presets={[4, 5]} />
+          <NumField label="Squares Counted" value={s.squares} onChange={(v) => set({ squares: v })} presets={[4, 5]}
+            hint="Large 1 mm² squares." />
           <NumField label="Dilution Factor" value={s.dilution} onChange={(v) => set({ dilution: v })} presets={[1, 2]}
             hint="2 for a 1:1 mix with trypan blue." />
         </div>

@@ -1,4 +1,4 @@
-import { useEffect, useId } from 'react'
+import { useId } from 'react'
 import { NumField, SelectField, TextField, Units, Msg, Toolbar, CopyButton, ClearButton, ShareButton, usePersist, useNumberText, parseNum, fmt, fmtVol, tsv, MIN_PIPETTE_UL } from '../shared'
 import { MIX_TEMPLATES } from '../data'
 import { dec } from '../decimal'
@@ -26,6 +26,12 @@ function templateFor(s, key) {
   if (MIX_TEMPLATES[key]) return MIX_TEMPLATES[key]
   if (s.saved[key]) return s.saved[key]
   return null
+}
+
+/** A link may name a template without its components (from the qPCR plate): load that template's recipe. */
+function withTemplate(s) {
+  const t = s.loadedTemplate !== s.template && templateFor(s, s.template)
+  return t ? { ...s, ...fromTemplate(t), loadedTemplate: s.template } : s
 }
 
 /** Volume per reaction of each component, the water fill, and any errors. */
@@ -109,13 +115,7 @@ function ComponentRow({ c, onChange, onRemove }) {
 }
 
 export default function MasterMix() {
-  const [s, set] = usePersist('mastermix', INITIAL, CHOICES)
-
-  useEffect(() => {
-    if (s.loadedTemplate === s.template) return
-    const t = templateFor(s, s.template)
-    if (t) set({ ...fromTemplate(t), loadedTemplate: s.template })
-  }, [s.template])
+  const [s, set] = usePersist('mastermix', INITIAL, CHOICES, withTemplate)
 
   const r = compute(s)
   const setComponent = (i, patch) => set({ components: s.components.map((c, j) => (j === i ? { ...c, ...patch } : c)) })

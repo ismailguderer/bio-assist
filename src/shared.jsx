@@ -96,8 +96,9 @@ export const LinkNoticeContext = createContext(null)
  * Those values stay unsaved until the user keeps them (notice buttons) or edits a field.
  * `choices` maps a field to its allowed values (an array, or a function of the state); anything else
  * from storage or a link falls back to the initial value.
+ * `derive` completes a loaded state (fields that follow from others) without ending the hold on link values.
  */
-export function usePersist(key, initial, choices = {}) {
+export function usePersist(key, initial, choices = {}, derive = (s) => s) {
   const notify = useContext(LinkNoticeContext)
   const [fromUrl] = useState(() => fromQuery(key, initial))
   const [saved] = useState(() => {
@@ -111,7 +112,7 @@ export function usePersist(key, initial, choices = {}) {
     }
     return out
   }
-  const [state, setState] = useState(() => clean({ ...initial, ...saved, ...fromUrl }))
+  const [state, setState] = useState(() => derive(clean({ ...initial, ...saved, ...fromUrl })))
   const [held, setHeld] = useState(() => !!notify && !!fromUrl && Object.keys(fromUrl).length > 0)
   useEffect(() => {
     if (held) return
@@ -133,7 +134,7 @@ export function usePersist(key, initial, choices = {}) {
     if (!held) return
     notify({
       keep: () => setHeld(false),
-      restore: () => { setState(clean({ ...initial, ...saved })); setHeld(false) },
+      restore: () => { setState(derive(clean({ ...initial, ...saved }))); setHeld(false) },
     })
     return () => notify(null)
   }, [held])

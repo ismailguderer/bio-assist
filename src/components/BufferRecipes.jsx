@@ -141,6 +141,7 @@ export default function BufferRecipes() {
               {pH && <tr><td>pH</td><td className="highlight" style={{ textAlign: 'right' }}>{pH}</td></tr>}
             </tbody>
           </table>
+          {s.buffer === 'TBS' && <div className="field-hint">Adjust the pH before filling up to the final volume.</div>}
           {dilutedPH && <div className="field-hint">The {dec(strength)}× stock can read lower, about {dec(6.8)}. Check and adjust the pH after diluting to 1×.</div>}
         </>
       )}
