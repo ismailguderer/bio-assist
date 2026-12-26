@@ -26,6 +26,7 @@ function Orfs({ seq, table, minAa, start, keep, total, unknown, open }) {
   const at = (p) => (keep ? keep[p - 1] + 1 : p)
   return (
     <div>
+      <div className="table-scroll">
       <table className="table">
         <thead>
           <tr><th>Frame</th><th>Position</th><th>Length</th><th>Protein</th><th /></tr>
@@ -42,6 +43,7 @@ function Orfs({ seq, table, minAa, start, keep, total, unknown, open }) {
           ))}
         </tbody>
       </table>
+      </div>
       <Plot title="ORF map" defaultOpen={open}>
         <OrfMap label={`Map of ${shown.length} open reading frames in six frames`} total={total} orfs={shown} at={at} unknown={unknown} />
       </Plot>

@@ -84,10 +84,11 @@ function PlateMap({ plate, index, rows, cols, size, message, onPick }) {
   const pad = 22
   const small = size === '384'
   const used = Object.keys(plate.wells).length
+  const firstFilled = Array.from({ length: rows * cols }, (_, k) => k).find((k) => plate.wells[`${Math.floor(k / cols)},${k % cols}`])
   return (
     <figure className="plate">
       <figcaption className="field-label">Plate {index + 1} · {used} of {rows * cols} wells</figcaption>
-      <svg viewBox={`0 0 ${pad + cols * cell} ${pad + rows * cell}`} role="img"
+      <svg viewBox={`0 0 ${pad + cols * cell} ${pad + rows * cell}`} role="group"
         aria-label={`Plate ${index + 1} layout with ${used} filled wells`}>
         {Array.from({ length: cols }, (_, c) => (
           <text key={`c${c}`} x={pad + c * cell + cell / 2} y={14} className="plate-axis">{c + 1}</text>
@@ -101,11 +102,25 @@ function PlateMap({ plate, index, rows, cols, size, message, onPick }) {
           const w = plate.wells[`${r},${c}`]
           const cx = pad + c * cell + cell / 2
           const cy = pad + r * cell + cell / 2
+          const text = w ? `${ROW_LETTERS[r]}${c + 1}: ${w.target.name}, ${w.detail}` : `${ROW_LETTERS[r]}${c + 1}: empty`
+          const pick = () => onPick({ plate: index, text })
+          // filled wells are buttons: one Tab stop per plate, arrow keys move between wells; empty ones stay click-only
+          const keys = w ? {
+            tabIndex: k === firstFilled ? 0 : -1, role: 'button', 'aria-label': text,
+            onKeyDown: (e) => {
+              if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); return }
+              const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]
+              if (!step) return
+              e.preventDefault()
+              const all = [...e.currentTarget.ownerSVGElement.querySelectorAll('.well-on')]
+              all[all.indexOf(e.currentTarget) + step]?.focus()
+            },
+          } : {}
           return (
             <g key={k}>
               <circle cx={cx} cy={cy} r={cell / 2 - 2} className={w ? 'well well-on' : 'well'} style={w ? { fill: w.target.color } : undefined}
-                onClick={() => onPick({ plate: index, text: w ? `${ROW_LETTERS[r]}${c + 1}: ${w.target.name}, ${w.detail}` : `${ROW_LETTERS[r]}${c + 1}: empty` })}>
-                <title>{w ? `${ROW_LETTERS[r]}${c + 1}: ${w.target.name}, ${w.detail}` : `${ROW_LETTERS[r]}${c + 1}: empty`}</title>
+                onClick={pick} {...keys}>
+                <title>{text}</title>
               </circle>
               {w && !small && <text x={cx} y={cy + 4} className="well-text">{w.short}</text>}
             </g>
