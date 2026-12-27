@@ -28,16 +28,14 @@
 }
 
 .brandSub {
-  font-size: 11px;
+  font-size: 13px;
   color: var(--accent);
-  letter-spacing: 2px;
-  text-transform: uppercase;
   margin-top: 1px;
 }
 
 .content {
   padding: 20px 20px 48px;
-  max-width: 560px;
+  max-width: 640px;
   margin: 0 auto;
 }
 
@@ -59,15 +57,16 @@
 }
 
 .title {
-  font-size: 24px;
-  font-weight: 600;
+  font-size: 32px;
+  font-weight: 400;
+  letter-spacing: -0.02em;
   margin: 4px 0 4px;
   color: var(--text-primary);
 }
 
 .lead {
   color: var(--text-secondary);
-  font-size: 14px;
+  font-size: 16px;
   margin: 0 0 20px;
 }
 
@@ -80,10 +79,9 @@
 }
 
 .groupTitle {
-  font-size: 12px;
-  text-transform: uppercase;
-  letter-spacing: 1.5px;
-  color: var(--accent-text);
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--text-primary);
   margin: 0 0 8px;
 }
 
@@ -131,7 +129,7 @@
 }
 
 .cardDesc {
-  font-size: 13px;
+  font-size: 15px;
   color: var(--text-secondary);
   margin-top: 2px;
 }

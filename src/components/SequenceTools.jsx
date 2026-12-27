@@ -99,6 +99,9 @@ export default function SequenceTools() {
         placeholder={'ATGAGTGAACTAGCTATGAAA\nor FASTA (>name) or FASTQ (@name, bases, +, qualities)'}
         hint="Paste FASTQ, FASTA or a bare sequence, one or many. FASTQ headers and qualities are shown in a summary; the results below are bases only. Spaces, line breaks and position numbers are ignored."
       />
+      {/* desktop: settings on the left, the forms to show on the right */}
+      <div className="seq-cols">
+      <div className="seq-options">
       <SegField label="Type" value={s.type} options={[{ value: 'auto', label: 'Auto' }, { value: 'dna', label: 'DNA' }, { value: 'rna', label: 'RNA' }]} onChange={(v) => set({ type: v })} />
       {isFastq && (
         <>
@@ -115,21 +118,22 @@ export default function SequenceTools() {
       )}
       <SegField label="Gaps (- and .)" value={s.gaps} options={[{ value: 'n', label: 'As N' }, { value: 'keep', label: 'Keep' }, { value: 'remove', label: 'Remove' }]} onChange={(v) => set({ gaps: v })} />
       <SegField label="GC Plot Window (bases)" value={s.gcw} options={[{ value: 'off', label: 'Off' }, { value: '50', label: '50' }, { value: '100', label: '100' }, { value: '200', label: '200' }]} onChange={(v) => set({ gcw: v })} />
-      <div className="grid-2">
-        <SegField label="Line width" value={s.width} options={[{ value: '0', label: 'One line' }, { value: '60', label: '60' }, { value: '80', label: '80' }]} onChange={(v) => set({ width: v })} />
-        <SegField label="Letters" value={s.letters} options={[{ value: 'upper', label: 'UPPER' }, { value: 'lower', label: 'lower' }]} onChange={(v) => set({ letters: v })} />
+      <SegField label="Line width" value={s.width} options={[{ value: '0', label: 'One line' }, { value: '60', label: '60' }, { value: '80', label: '80' }]} onChange={(v) => set({ width: v })} />
+      <SegField label="Letters" value={s.letters} options={[{ value: 'upper', label: 'UPPER' }, { value: 'lower', label: 'lower' }]} onChange={(v) => set({ letters: v })} />
       </div>
 
       <MultiSegField
+        splitActions
         label="Show"
         values={[...shown]}
-        options={chips.map((c) => ({ value: c.id, label: c.label }))}
+        options={chips.map((c) => ({ value: c.id, label: c.label })).sort((a, b) => a.label.localeCompare(b.label, 'en'))}
         onToggle={toggle}
         actions={[
           { label: 'All', onClick: () => set({ show: chips.map((c) => c.id).join(',') }) },
           { label: 'None', onClick: () => set({ show: '' }) },
         ]}
       />
+      </div>
 
       {rows.length === 0 && !tooLong && <Msg>Paste a sequence, then switch on the forms you want above.</Msg>}
       <RecordNotices hidden={hidden} tooLong={tooLong} />

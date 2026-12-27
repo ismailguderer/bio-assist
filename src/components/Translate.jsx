@@ -120,9 +120,6 @@ export default function Translate() {
           {custom.table && <div className="field-hint">Custom code: {custom.assigned} codons, {custom.symbols} symbols, start {custom.table.starts.join(' ')}.</div>}
         </div>
       )}
-      {!back && (
-        <SegField label="Type" value={s.type} options={[{ value: 'auto', label: 'Auto' }, { value: 'dna', label: 'DNA' }, { value: 'rna', label: 'RNA' }]} onChange={(v) => set({ type: v })} />
-      )}
       {isFastq && (
         <>
           <SegField label="Quality Encoding (FASTQ)" value={s.phred} options={[{ value: 'auto', label: 'Auto' }, { value: '33', label: 'Phred+33' }, { value: '64', label: 'Phred+64' }]} onChange={(v) => set({ phred: v })} />
@@ -136,16 +133,26 @@ export default function Translate() {
           {qBad && <Msg kind="error">The quality threshold must be a number from 1 to 93.</Msg>}
         </>
       )}
+      {/* desktop: the button settings in two columns */}
+      <div className="seq-cols seq-options">
+      <div>
+      {!back && (
+        <SegField label="Type" value={s.type} options={[{ value: 'auto', label: 'Auto' }, { value: 'dna', label: 'DNA' }, { value: 'rna', label: 'RNA' }]} onChange={(v) => set({ type: v })} />
+      )}
       {!back && (
         <SegField label="Gaps (- and .)" value={s.gaps} options={[{ value: 'n', label: 'As N' }, { value: 'keep', label: 'Keep' }, { value: 'remove', label: 'Remove' }]} onChange={(v) => set({ gaps: v })} />
       )}
+      </div>
+      <div>
       {!back && (
-        <div className="grid-2">
-          <SegField label="Frames" value={s.frames} options={[{ value: '1', label: '+1' }, { value: '3', label: '+1 to +3' }, { value: '6', label: 'All 6' }]} onChange={(v) => set({ frames: v })} />
-          <SegField label="Stop codons" value={s.stop} options={[{ value: 'show', label: 'Show *' }, { value: 'cut', label: 'Cut at first' }]} onChange={(v) => set({ stop: v })} />
-        </div>
+        <>
+        <SegField label="Frames" value={s.frames} options={[{ value: '1', label: '+1' }, { value: '3', label: '+1 to +3' }, { value: '6', label: 'All 6' }]} onChange={(v) => set({ frames: v })} />
+        <SegField label="Stop codons" value={s.stop} options={[{ value: 'show', label: 'Show *' }, { value: 'cut', label: 'Cut at first' }]} onChange={(v) => set({ stop: v })} />
+        </>
       )}
       <SegField label="Line width" value={s.width} options={[{ value: '0', label: 'One line' }, { value: '60', label: '60' }, { value: '80', label: '80' }]} onChange={(v) => set({ width: v })} />
+      </div>
+      </div>
 
       {records.length === 0 && !tooLong && <Msg>{back ? 'Paste a protein to get an ambiguous-code DNA that encodes it.' : 'Paste DNA or RNA to translate it and list its open reading frames.'}</Msg>}
       <RecordNotices hidden={hidden} tooLong={tooLong} />

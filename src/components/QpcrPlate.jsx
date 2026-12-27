@@ -172,9 +172,11 @@ export default function QpcrPlate() {
       </div>
       <TextField label="Target Names (optional)" value={s.targetNames} onChange={setNames('targetNames', 'targets')} placeholder="e.g. GAPDH, ACTB, IL6" />
       <TextField label="Sample Names (optional)" value={s.sampleNames} onChange={setNames('sampleNames', 'samples')} placeholder="e.g. WT1, WT2, KO1" />
+      <div className="seg-row">
       <SegField label="Plate" value={s.plate} options={[{ value: '96', label: '96-well' }, { value: '384', label: '384-well' }]} onChange={(plate) => set({ plate })} />
       <SegField label="Fill" value={s.fill} options={[{ value: 'rows', label: 'By Rows' }, { value: 'cols', label: 'By Columns' }]} onChange={(fill) => set({ fill })} />
       <SegField label="Chemistry" value={s.chemistry} options={[{ value: 'sybr', label: 'SYBR Green' }, { value: 'taqman', label: 'Probe' }]} onChange={(chemistry) => set({ chemistry })} />
+      </div>
 
       {hint && <Msg>{hint}</Msg>}
       {error && <Msg kind="error">{error}</Msg>}

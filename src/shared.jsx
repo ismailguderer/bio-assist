@@ -291,7 +291,7 @@ export function SegField({ label, value, options, onChange }) {
  * Toggle buttons, any number of them on. `values` lists the selected option values; `actions` adds plain buttons
  * ({ label, onClick }) to the same row, for things like "All" and "None".
  */
-export function MultiSegField({ label, values, options, onToggle, actions = [] }) {
+export function MultiSegField({ label, values, options, onToggle, actions = [], splitActions = false }) {
   return (
     <div className="field">
       <div className="field-label"><Units>{label}</Units></div>
@@ -299,6 +299,7 @@ export function MultiSegField({ label, values, options, onToggle, actions = [] }
         {options.map((o) => (
           <button key={o.value} type="button" aria-pressed={values.includes(o.value)} onClick={() => onToggle(o.value)}>{o.label}</button>
         ))}
+        {splitActions && <span className="seg-break" aria-hidden="true" />}
         {actions.map((a) => (
           <button key={a.label} type="button" className="seg-action" onClick={a.onClick}>{a.label}</button>
         ))}
