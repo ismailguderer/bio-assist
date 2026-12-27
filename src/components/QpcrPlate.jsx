@@ -79,14 +79,14 @@ function layout(targets, size, fill) {
   return aligned.plates.length <= packed.plates.length ? aligned : packed
 }
 
-function PlateMap({ plate, index, rows, cols, size, message, onPick }) {
+function PlateMap({ plate, index, rows, cols, size, message, onPick, lit, onLit }) {
   const cell = 30
   const pad = 22
   const small = size === '384'
   const used = Object.keys(plate.wells).length
   const firstFilled = Array.from({ length: rows * cols }, (_, k) => k).find((k) => plate.wells[`${Math.floor(k / cols)},${k % cols}`])
   return (
-    <figure className="plate">
+    <figure className={`plate of-${size}`}>
       <figcaption className="field-label">Plate {index + 1} · {used} of {rows * cols} wells</figcaption>
       <svg viewBox={`0 0 ${pad + cols * cell} ${pad + rows * cell}`} role="group"
         aria-label={`Plate ${index + 1} layout with ${used} filled wells`}>
@@ -117,7 +117,9 @@ function PlateMap({ plate, index, rows, cols, size, message, onPick }) {
             },
           } : {}
           return (
-            <g key={k}>
+            <g key={k} className={`plate-well${lit && !(w && lit(w)) ? ' dim' : ''}`}
+              onPointerEnter={w && ((e) => { if (e.pointerType !== 'touch') onLit({ short: w.short }) })} onPointerLeave={() => onLit(null)}
+              onFocus={(e) => { if (w && e.target.matches(':focus-visible')) onLit({ short: w.short }) }} onBlur={() => onLit(null)}>
               <circle cx={cx} cy={cy} r={cell / 2 - 2} className={w ? 'well well-on' : 'well'} style={w ? { fill: w.target.color } : undefined}
                 onClick={pick} {...keys}>
                 <title>{text}</title>
@@ -136,6 +138,9 @@ export default function QpcrPlate() {
   const [s, set, reset] = usePersist('qpcr', INITIAL, CHOICES)
   const hrefFor = useToolLink()
   const [picked, setPicked] = useState(null)
+  // pointing lights one target, or one sample with its replicates in every target; a click on a target keeps it lit
+  const [over, setOver] = useState(null)
+  const [kept, setKept] = useState(null)
   const { v, hint, error } = check(s)
 
   const setNames = (key, countKey) => (text) => {
@@ -149,6 +154,8 @@ export default function QpcrPlate() {
     const map = layout(targets, s.plate, s.fill)
     plan = { perTarget: targets[0].wells.length, total: targets[0].wells.length * v.targets, targets, ...map }
   }
+  const light = over ?? (plan?.targets.some((t) => t.name === kept) ? { target: kept } : null)
+  const lit = light && ((w) => (light.short ? w.short === light.short : w.target.name === light.target))
   const mixLink = plan && hrefFor('mastermix', shareQuery('mastermix', { template: s.chemistry, n: String(plan.perTarget) }))
   const plateText = plan && plan.plates.map((p, i) => tsv([
     [`Plate ${i + 1}`, ...Array.from({ length: plan.cols }, (_, c) => c + 1)],
@@ -163,15 +170,17 @@ export default function QpcrPlate() {
 
   return (
     <div>
-      <div className="grid-2">
+      <div className="grid-2 of-3 plus-2">
         <NumField label="Samples" value={s.samples} onChange={(x) => set({ samples: x })} />
         <NumField label="Targets (genes)" value={s.targets} onChange={(x) => set({ targets: x })} hint="Include reference genes." />
         <NumField label="Replicates" value={s.replicates} onChange={(x) => set({ replicates: x })} presets={[2, 3]} />
         <NumField label="Standard Points" value={s.standards} onChange={(x) => set({ standards: x })} hint="Dilution series for efficiency; 0 if none." />
         <NumField label="NTC Wells per Target" value={s.ntc} onChange={(x) => set({ ntc: x })} presets={[1, 2, 3]} />
       </div>
+      <div className="grid-2">
       <TextField label="Target Names (optional)" value={s.targetNames} onChange={setNames('targetNames', 'targets')} placeholder="e.g. GAPDH, ACTB, IL6" />
       <TextField label="Sample Names (optional)" value={s.sampleNames} onChange={setNames('sampleNames', 'samples')} placeholder="e.g. WT1, WT2, KO1" />
+      </div>
       <div className="seg-row">
       <SegField label="Plate" value={s.plate} options={[{ value: '96', label: '96-well' }, { value: '384', label: '384-well' }]} onChange={(plate) => set({ plate })} />
       <SegField label="Fill" value={s.fill} options={[{ value: 'rows', label: 'By Rows' }, { value: 'cols', label: 'By Columns' }]} onChange={(fill) => set({ fill })} />
@@ -195,13 +204,18 @@ export default function QpcrPlate() {
         <>
           <ul className="legend" aria-label="Targets">
             {plan.targets.map((t, i) => (
-              <li key={`${i}-${t.name}`}><span className="swatch" style={{ background: t.color }} aria-hidden="true" />{t.name}</li>
+              <li key={`${i}-${t.name}`}>
+                <button type="button" aria-pressed={kept === t.name} onClick={() => setKept(kept === t.name ? null : t.name)}
+                  onPointerEnter={(e) => { if (e.pointerType !== 'touch') setOver({ target: t.name }) }} onPointerLeave={() => setOver(null)}>
+                  <span className="swatch" style={{ background: t.color }} aria-hidden="true" />{t.name}
+                </button>
+              </li>
             ))}
           </ul>
-          <p className="field-hint">Numbers are samples, S1… standards, N no-template controls. Tap a well for details; they appear under its plate.</p>
+          <p className="field-hint">Numbers are samples, S1… standards, N no-template controls. <span className="screen-only">Tap a well for details; they appear under its plate.</span></p>
           {plan.plates.map((p, i) => (
             <PlateMap key={i} plate={p} index={i} rows={plan.rows} cols={plan.cols} size={s.plate}
-              message={picked?.plate === i ? picked.text : ''} onPick={setPicked} />
+              message={picked?.plate === i ? picked.text : ''} onPick={setPicked} lit={lit} onLit={setOver} />
           ))}
           <Toolbar>
             <a className="btn btn-primary" href={mixLink}>Open Master Mix for {plan.perTarget} Reactions</a>
@@ -211,7 +225,7 @@ export default function QpcrPlate() {
       <Toolbar>
         {plan && <CopyButton text={plateText} label="Copy Plate Map" />}
         <ShareButton toolKey="qpcr" state={s} />
-        <ClearButton onClick={reset} label="Reset" />
+        <ClearButton onClick={() => { reset(); setKept(null) }} label="Reset" />
       </Toolbar>
     </div>
   )

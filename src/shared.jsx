@@ -250,7 +250,7 @@ export function TextField({ label, value, onChange, placeholder }) {
 }
 
 /** Multi-line monospace field for sequences. */
-export function TextAreaField({ label, value, onChange, onBlur, placeholder, hint, rows = 6 }) {
+export function TextAreaField({ label, value, onChange, onBlur, placeholder, hint, rows = 4 }) {
   const id = useId()
   return (
     <div className="field">
@@ -296,11 +296,15 @@ export function MultiSegField({ label, values, options, onToggle, actions = [], 
     <div className="field">
       <div className="field-label"><Units>{label}</Units></div>
       <div className="seg" role="group" aria-label={label}>
+        {/* split: All and None get their own row above the options */}
+        {splitActions && actions.map((a) => (
+          <button key={a.label} type="button" className="seg-action" onClick={a.onClick}>{a.label}</button>
+        ))}
+        {splitActions && <span className="seg-break" aria-hidden="true" />}
         {options.map((o) => (
           <button key={o.value} type="button" aria-pressed={values.includes(o.value)} onClick={() => onToggle(o.value)}>{o.label}</button>
         ))}
-        {splitActions && <span className="seg-break" aria-hidden="true" />}
-        {actions.map((a) => (
+        {!splitActions && actions.map((a) => (
           <button key={a.label} type="button" className="seg-action" onClick={a.onClick}>{a.label}</button>
         ))}
       </div>

@@ -1,7 +1,8 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { TextAreaField, SegField, SelectField, NumField, Msg, Ref, Toolbar, ClearButton, ShareButton, CopyButton, usePersist, parseNum, fmtInt } from '../shared'
 import { detectType, looksNucleic, markTermini, readTermini, invalidChars, sixFrames, findOrfs, backTranslate, CODE_TABLES, codeTable, parseCustomCode, formatCode, frameRisks } from '../seq'
 import { Plot, OrfMap } from '../charts'
+import { Codons } from '../strands'
 import { useRecords, RecordNotices, RecordHead, ReadInfo, QualityPlot, OPEN_PLOTS, SeqBlock, OpenIn, fasta } from '../seqparts'
 
 const INITIAL = { text: '', mode: 'translate', type: 'auto', gaps: 'n', minQ: '', phred: 'auto', table: '1', custom: '', frames: '1', stop: 'show', minAa: '30', start: 'atg', width: '60' }
@@ -18,23 +19,32 @@ const CHOICES = {
 }
 const ORF_ROWS = 100
 
-function Orfs({ seq, table, minAa, start, keep, total, unknown, open }) {
+function Orfs({ seq, table, minAa, start, keep, total, unknown, open, readOut }) {
   const orfs = useMemo(() => findOrfs(seq, table, { minAa, start }), [seq, table, minAa, start])
+  const hot = useState(null)
+  // undefined: nothing chosen yet, so the longest ORF is read out; null: closed by the user
+  const [choice, setChoice] = useState(undefined)
+  const picked = choice === null ? null : orfs.includes(choice) ? choice : readOut ? orfs[0] : null
+  const pick = (o) => setChoice(o === picked ? null : o)
   if (!orfs.length) return <Msg>No open reading frames of {minAa} amino acids or more{start === 'atg' ? ' that start with ATG' : ''}. Try a lower minimum or another start rule.</Msg>
   const shown = orfs.slice(0, ORF_ROWS)
   // with gaps removed the ORFs are found on the shorter sequence; report them where they sit in the pasted one
   const at = (p) => (keep ? keep[p - 1] + 1 : p)
   return (
     <div>
+      <Plot title="ORF map" defaultOpen={open}>
+        <OrfMap label={`Map of ${shown.length} open reading frames in six frames`} total={total} orfs={shown} at={at} unknown={unknown} picked={picked} onPick={pick} shared={hot} />
+      </Plot>
+      {picked && <Codons orf={picked} seq={seq} at={at} hasStart={start !== 'any'} />}
       <div className="table-scroll">
-      <table className="table">
+      <table className="table orf-table">
         <thead>
           <tr><th>Frame</th><th>Position</th><th>Length</th><th>Protein</th><th /></tr>
         </thead>
         <tbody>
           {shown.map((o, i) => (
-            <tr key={i}>
-              <td>{o.frame}</td>
+            <tr key={i} className={hot[0] === o ? 'hot' : undefined} onClick={(e) => { if (!e.target.closest('button')) pick(o) }} onPointerEnter={() => hot[1](o)} onPointerLeave={() => hot[1](null)}>
+              <td><button type="button" className="orf-pick" aria-pressed={picked === o} aria-label={`Codons of frame ${o.frame}, ${o.aa} aa`} onClick={() => pick(o)}>{o.frame}</button></td>
               <td>{o.strand === '+' ? `${fmtInt(at(o.start))}–${fmtInt(at(o.end))}` : `complement(${fmtInt(at(o.start))}–${fmtInt(at(o.end))})`}</td>
               <td>{o.aa} aa{!o.stop && ' (no stop)'}</td>
               <td className="seq-peek">{o.protein.slice(0, 12)}{o.protein.length > 12 && '…'}</td>
@@ -44,9 +54,6 @@ function Orfs({ seq, table, minAa, start, keep, total, unknown, open }) {
         </tbody>
       </table>
       </div>
-      <Plot title="ORF map" defaultOpen={open}>
-        <OrfMap label={`Map of ${shown.length} open reading frames in six frames`} total={total} orfs={shown} at={at} unknown={unknown} />
-      </Plot>
       {orfs.length > ORF_ROWS && <Msg kind="warn">Showing the {ORF_ROWS} longest of {orfs.length} reading frames. Raise the minimum length to narrow them.</Msg>}
     </div>
   )
@@ -239,7 +246,7 @@ export default function Translate() {
               <NumField label="Minimum Length (aa)" value={s.minAa} onChange={(v) => set({ minAa: v })} presets={[30, 50, 100, 300]} />
               <SegField label="Starts at" value={s.start} options={[{ value: 'atg', label: 'ATG' }, { value: 'table', label: 'Code starts' }, { value: 'any', label: 'Stop to stop' }]} onChange={(v) => set({ start: v })} />
             </div>
-            {!minOk ? <Msg kind="error">Minimum length must be a number of 1 or more.</Msg> : <Orfs seq={r.seq} table={t} minAa={minAa} start={s.start} keep={r.keep} total={r.typeSeq.length} unknown={r.unknown?.runs ?? []} open={records.length <= OPEN_PLOTS} />}
+            {!minOk ? <Msg kind="error">Minimum length must be a number of 1 or more.</Msg> : <Orfs seq={r.seq} table={t} minAa={minAa} start={s.start} keep={r.keep} total={r.typeSeq.length} unknown={r.unknown?.runs ?? []} open={records.length <= OPEN_PLOTS} readOut={records.length === 1} />}
             <div className="field-hint">Both strands. Positions are 1-based on the sequence you pasted; “complement” frames read the other strand. Length counts amino acids, not the stop. Code starts: {t.starts.join(', ')}.</div>
             <QualityPlot r={r} open={records.length <= OPEN_PLOTS} />
           </div>

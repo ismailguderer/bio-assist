@@ -1,6 +1,7 @@
 import { NumField, SegField, Msg, Result, Toolbar, ClearButton, ShareButton, usePersist, parseNum, fmt, fmtInt, fmtVol, fmtMl, MIN_PIPETTE_UL } from '../shared'
 import { dec } from '../decimal'
 import { PLATES } from '../data'
+import { CountingGrid, SeedPlate } from '../drawings'
 
 const INITIAL = {
   method: 'hemocytometer', live: '', dead: '', squares: '4', dilution: '2', density: '',
@@ -56,11 +57,13 @@ export default function CellSeeding() {
 
   return (
     <div>
+      <div className="seed-cols">
+      <div>
       <h3 className="ba-sub">Count</h3>
       <SegField label="Method" value={s.method} onChange={(method) => set({ method })}
         options={[{ value: 'hemocytometer', label: 'Hemocytometer' }, { value: 'counter', label: 'Cell Counter' }]} />
       {s.method === 'hemocytometer' ? (
-        <div className="grid-2">
+        <div className="grid-2 of-4">
           <NumField label="Live Cells Counted" value={s.live} onChange={(v) => set({ live: v })} />
           <NumField label="Dead Cells (optional)" value={s.dead} onChange={(v) => set({ dead: v })} />
           <NumField label="Squares Counted" value={s.squares} onChange={(v) => set({ squares: v })} presets={[4, 5]}
@@ -71,6 +74,9 @@ export default function CellSeeding() {
       ) : (
         <NumField label="Cells/mL" value={s.density} onChange={(v) => set({ density: v })} />
       )}
+      <div className="beside">
+      {s.method === 'hemocytometer' && <CountingGrid squares={parseNum(s.squares)} />}
+      <div className="says">
       {c.hint && <Msg>{c.hint}</Msg>}
       {c.error && <Msg kind="error">{c.error}</Msg>}
       {c.density && (
@@ -79,10 +85,14 @@ export default function CellSeeding() {
           {c.viability != null && <div className="result-sub">Viability {fmt(c.viability, 3)}%</div>}
         </Result>
       )}
+      </div>
+      </div>
+      </div>
 
+      <div>
       <h3 className="ba-sub">Seed</h3>
       <SegField label="Plate" value={s.plate} onChange={pickPlate} options={Object.keys(PLATES)} />
-      <div className="grid-2">
+      <div className="grid-2 of-4">
         <NumField label="Wells" value={s.wells} onChange={(v) => set({ wells: v })} />
         <NumField label="Volume per Well (mL)" value={s.wellVol} onChange={(v) => set({ wellVol: v })} />
         <NumField label="Cells per Well" value={s.perWell} onChange={(v) => set({ perWell: v })} hint="e.g. 50000 or 5e4" />
@@ -103,6 +113,9 @@ export default function CellSeeding() {
       {plan && plan.mediumMl >= 0 && plan.cellsMl * 1000 < MIN_PIPETTE_UL && (
         <Msg kind="warn">The cell suspension volume is {fmtVol(plan.cellsMl * 1000)} µL. Below {dec(MIN_PIPETTE_UL)} µL, pipetting is inaccurate; dilute the suspension first.</Msg>
       )}
+      <SeedPlate size={PLATES[s.plate].wells} wells={wells} onPick={(n) => set({ wells: String(n) })} />
+      </div>
+      </div>
       <Toolbar><ShareButton toolKey="seeding" state={s} /><ClearButton onClick={reset} label="Reset" /></Toolbar>
     </div>
   )

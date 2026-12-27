@@ -52,7 +52,8 @@ export default function Molarity() {
     ?? COMPOUNDS.find(([, mw]) => String(mw) === s.mw))?.[0] ?? ''
 
   return (
-    <div>
+    <div className="split">
+      <div>
       <SelectField label="Compound (optional)" value={compound} onChange={(name) => set({ compound: name, mw: String(COMPOUNDS.find(([n]) => n === name)?.[1] ?? '') })}
         options={[{ value: '', label: 'Custom' }, ...COMPOUNDS.map(([n, mw]) => ({ value: n, label: `${n} (${dec(mw)} g/mol)` }))]} />
       <NumField label="Mass" value={s.mass} onChange={(mass) => set({ mass })}
@@ -62,7 +63,9 @@ export default function Molarity() {
         units={Object.keys(VOLUME)} unit={s.volUnit} onUnit={(volUnit) => set({ volUnit })} placeholder={ph('vol')} />
       <NumField label="Concentration" value={s.conc} onChange={(conc) => set({ conc })}
         units={Object.keys(MOLAR)} unit={s.concUnit} onUnit={(concUnit) => set({ concUnit })} placeholder={ph('conc')} />
+      </div>
 
+      <div className="answer">
       <SolveHint input={input} need={3} total={4} />
       {result && (
         <Result>
@@ -75,6 +78,7 @@ export default function Molarity() {
         </Result>
       )}
       <Toolbar><ShareButton toolKey="molarity" state={s} /><ClearButton onClick={reset} /></Toolbar>
+      </div>
     </div>
   )
 }

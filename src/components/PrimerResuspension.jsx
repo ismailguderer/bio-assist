@@ -20,8 +20,12 @@ export default function PrimerResuspension() {
   return (
     <div>
       <h3 className="ba-sub">Stock</h3>
+      <div className="split">
+      <div>
       <NumField label="Amount on Tube (nmol)" value={s.nmol} onChange={(v) => set({ nmol: v })} />
       <NumField label="Stock Concentration (µM)" value={s.stock} onChange={(v) => set({ stock: v })} presets={[100, 50]} />
+      </div>
+      <div className="answer">
       {nmol === null && <Msg>Enter the amount printed on the tube or the synthesis report.</Msg>}
       {(Number.isNaN(nmol) || (nmol !== null && nmol <= 0)) && <Msg kind="error">Amount must be a number greater than zero.</Msg>}
       {(Number.isNaN(stock) || (stock !== null && stock <= 0)) && <Msg kind="error">Stock concentration must be greater than zero.</Msg>}
@@ -32,10 +36,16 @@ export default function PrimerResuspension() {
           <div className="result-note">Spin the tube briefly before opening; vortex and let it dissolve for a few minutes.</div>
         </Result>
       )}
+      </div>
+      </div>
 
       <h3 className="ba-sub">Working Dilution</h3>
+      <div className="split">
+      <div>
       <NumField label="Working Concentration (µM)" value={s.working} onChange={(v) => set({ working: v })} presets={[10, 5, 1]} />
       <NumField label="Working Volume (µL)" value={s.workingVol} onChange={(v) => set({ workingVol: v })} presets={[50, 100, 200]} />
+      </div>
+      <div className="answer">
       {stockOk && working >= stock && <Msg kind="error">The working concentration must be lower than the stock.</Msg>}
       {dilution && (
         <Result>
@@ -46,6 +56,8 @@ export default function PrimerResuspension() {
       {dilution && dilution.primer < MIN_PIPETTE_UL && (
         <Msg kind="warn">Below {dec(MIN_PIPETTE_UL)} µL, pipetting is inaccurate. Make a larger working volume.</Msg>
       )}
+      </div>
+      </div>
       <Toolbar><ShareButton toolKey="primers" state={s} /><ClearButton onClick={reset} label="Reset" /></Toolbar>
     </div>
   )

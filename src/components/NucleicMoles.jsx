@@ -30,7 +30,8 @@ export default function NucleicMoles() {
   const ph = (k) => calcPlaceholder(res?.missing.includes(k), res?.[k])
 
   return (
-    <div>
+    <div className="split">
+      <div>
       <SegField label="Molecule" value={s.molecule} options={Object.keys(NUCLEIC)} onChange={(molecule) => set({ molecule })} />
       <NumField label={`Length (${m.unit})`} value={s.length} onChange={(v) => set({ length: v })} />
       <NumField label="Mass" value={s.mass} onChange={(v) => set({ mass: v })}
@@ -39,7 +40,9 @@ export default function NucleicMoles() {
         units={Object.keys(MOLES)} unit={s.molesUnit} onUnit={(molesUnit) => set({ molesUnit })} placeholder={ph('moles')} />
       <NumField label="Copies" value={s.copies} onChange={(v) => set({ copies: v })} placeholder={ph('copies')}
         hint="Enter a concentration (ng/µL) as mass to get pmol/µL and copies/µL." />
+      </div>
 
+      <div className="answer">
       {length === null && <Msg>Enter the length first.</Msg>}
       {length !== null && !(length > 0) && <Msg kind="error">Length must be a number greater than zero.</Msg>}
       {length > 0 && <SolveHint input={amount} need={1} total={3} />}
@@ -52,6 +55,7 @@ export default function NucleicMoles() {
         </Result>
       )}
       <Toolbar><ShareButton toolKey="nucleic" state={s} /><ClearButton onClick={reset} /></Toolbar>
+      </div>
     </div>
   )
 }

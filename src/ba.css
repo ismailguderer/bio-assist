@@ -506,6 +506,15 @@
   color: var(--accent-text);
 }
 
+/* numbers and volumes line up on the right edge */
+.ba .table .num {
+  text-align: right;
+}
+
+.ba .table .num:last-child {
+  padding-right: 0;
+}
+
 /* ── Buttons ── */
 .ba .toolbar {
   display: flex;
@@ -639,6 +648,34 @@
     grid-column: 1 / -1;
     width: 100%;
   }
+}
+
+/* phones: stock, final and unit on one line; only very narrow screens keep the unit on its own */
+@media screen and (22rem <= width <= 30rem) {
+  .ba .mm-body { grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr) auto; gap: 6px; }
+  .ba .mm-body .input { padding-inline: 10px; }
+  .ba .mm-body .select { grid-column: auto; width: 5.1rem; padding-inline: 10px 24px; background-position: right 8px center; font-size: 16px; }
+}
+
+/* Master Mix on desktop: the recipe on the left, the table to pipette from beside it, in view while the recipe changes */
+@media screen and (min-width: 64rem) {
+  .ba .mm-cols { display: grid; grid-template-columns: minmax(0, 1.36fr) minmax(0, 1fr); column-gap: 22px; align-items: start; }
+  .ba .mm-out { position: sticky; top: 16px; padding: 4px 0 0 22px; border-left: 1px solid var(--border-primary); }
+  .ba .mm-out > :first-child { margin-top: 0 !important; }
+  .ba .mm-in .grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 10px; }
+  .ba .mm-in .chips { flex-wrap: nowrap; gap: 4px; }
+  .ba .mm-in .chip { min-width: 0; padding-inline: 10px; font-size: 14px; }
+  .ba .mm-out .toolbar { flex-wrap: nowrap; gap: 6px; }
+  .ba .mm-out .toolbar .btn { flex: 1 1 auto; justify-content: center; }   /* as wide as the field above */
+  .ba .mm-out .toolbar .btn { padding-inline: 10px; font-size: 15px; white-space: nowrap; }
+  .ba .mm-out .toolbar:has(> :nth-child(4)) { flex-wrap: wrap; }   /* Delete Template takes a second row */
+  .ba .mm-in .mm-row { padding: 10px 0; }
+  .ba .mm-in .mm-head { grid-template-columns: minmax(0, 1fr) 9.75rem auto; }
+  .ba .mm-in .mm-body { gap: 6px; margin-top: 6px; }
+  .ba .mm-in .mm-body .select { width: 5.1rem; padding-inline: 10px 24px; background-position: right 8px center; font-size: 16px; }
+  .ba .mm-in .mm-head .select { padding-inline: 10px 26px; background-position: right 9px center; font-size: 15px; }
+  .ba .mm-out .table :is(th, td) { padding-inline: 6px; }
+  .ba .mm-out .table :is(th, td):first-child { padding-left: 0; }
 }
 
 /* ── qPCR plate map ── */
@@ -1180,15 +1217,23 @@
   }
 
   .ba .mm-row {
-    padding: 8px 0;
+    padding: 6px 0;
   }
+
+  /* a usual master mix fits one sheet: no empty column for the hidden remove button, table and steps in the size of the fields */
+  .ba .mm-cols { --target: 29px; }
+  .ba .mm-head { grid-template-columns: minmax(0, 1fr) 14rem; }
+  .ba .mm-body { margin-top: 5px; font-size: 14px; }
+  .ba .mm-note { margin-top: 4px; font-size: 14px; }
+  .ba .mm-out .table :is(td, .highlight, .total) { padding-block: 4px; font-size: 14px; }
+  .ba .mm-out .steps { margin-top: 12px; font-size: 14px; line-height: 1.5; }
 
   .ba .btn {
     display: none;
   }
 
   .ba .table td {
-    padding-block: 6px;
+    padding-block: 5px;
   }
 
   .ba .field,
@@ -1240,5 +1285,149 @@
   .ba .seq-cols > .field > .field-label { display: flex; align-items: center; min-height: 40px; margin: 0; }
 }
 
+@media screen {
+  .ba .seq-cols > .field > .seg:has(.seg-break) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ba .seq-cols .seg-break,
+  .ba .seq-cols .seg-break ~ button:nth-of-type(odd):last-child { grid-column: 1 / -1; }
+  .ba .seq-cols > .field > .seg:has(.seg-break) button { padding-inline: 5px; }
+}
+@media screen and (min-width: 48rem) {
+  .ba .seq-cols > .field > .seg:has(.seg-break) { grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); }
+  .ba .seq-cols > .field > .seg:has(.seg-break) button { font-size: 0.9375rem; }
+  .ba .seq-cols > .field:has(.seg-break) {
+    padding-left: 20px;
+    border-left: 1px solid var(--border-primary);
+  }
+}
+
+@media screen and (19rem <= width < 33rem) {
+  .ba .mm-settings { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 8px; }
+  .ba .mm-settings .chip { padding-inline: 4px; min-width: 44px; }
+  .ba .mm-settings .field-label { font-size: 0.875rem; }
+}
+@media screen and (19rem <= width < 22rem) {
+  .ba .mm-in .mm-settings { grid-template-columns: minmax(0, 1fr) 94px minmax(0, 1fr); }
+  .ba .mm-in .mm-settings .field-label { line-height: 1.3; align-self: end; }
+}
+
+@media screen {
+  .ba .seq-options:not(.seq-cols), .ba .seq-options.seq-cols > div { container-type: inline-size; }
+  @container (min-width: 19rem) {
+    .ba .seq-options .field:has(> .seg) {
+      display: grid; align-items: center; grid-template-columns: clamp(6.25rem, 33cqi, 7.5rem) minmax(0, 1fr);
+      column-gap: 8px; margin-bottom: 8px;
+    }
+    .ba .seq-options .field:has(> .seg) > .field-label { margin: 0; }
+    .ba .seq-options .seg { gap: 4px; }
+    .ba .seq-options .seg button { flex: 1 0 auto; padding-inline: 4px; font-size: 0.9375rem; }
+  }
+}
+
+@media screen and (21rem <= width < 48rem) {
+  [data-tool-id="molarity"] .ba { --mobile-unit: 11rem; }
+  :is([data-tool-id="molarity"] .ba, .ba .unit-col:not(.wide)) .row > :is(.unit, .seg-compact) { flex: none; width: var(--mobile-unit, 9rem); }
+  :is([data-tool-id="molarity"] .ba, .ba .unit-col:not(.wide)) .seg-compact button { flex: 1; padding-inline: 2px; min-width: 0; }
+}
+
 /* short button groups side by side */
 .ba .seg-row { display: flex; flex-wrap: wrap; column-gap: 32px; }
+
+/* fields with units pair up only where both columns leave room to type */
+@media screen and (max-width: 47.99rem) {
+  .ba .grid-2.unit-col { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* unit pickers of one width, so the fields beside them end on one line */
+@media screen and (min-width: 48rem) {
+  .ba .unit-col { --unit-w: 10rem; }
+  .ba .unit-col.wide { --unit-w: 12.25rem; }
+  .ba .unit-col .row > :is(.seg-compact, .unit) { flex: none; width: var(--unit-w); }
+  .ba .unit-col .seg-compact button { flex: 1; min-width: 0; padding-inline: 2px; }
+}
+
+/* desktop: short number fields three or four to a row, and paired recipes side by side under them */
+@media screen and (min-width: 64rem) {
+  .ba .grid-2.of-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  /* five fields: three, then two on the edges of the pair below */
+  .ba .grid-2.of-3.plus-2 { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .ba .plus-2 > .field { grid-column: span 2; }
+  .ba .plus-2 > .field:nth-child(n + 4) { grid-column: span 3; }
+  .ba .grid-2.of-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .ba :is(.of-3, .of-4) .field-hint { text-align: left; }
+  .ba .table-pair { display: grid; grid-template-columns: 1fr 1fr; column-gap: 20px; align-items: start; }
+}
+
+/* ligation: a ring at the right end of the result, the thick arc is the insert's share */
+.ba .glass { fill: none; stroke: var(--border-control); stroke-width: 1.5; stroke-linecap: round; }
+.ba .aside { float: right; height: 92px; width: auto; margin: 2px 0 2px 16px; }
+.ba .aside text { fill: var(--text-primary); font-size: 14px; font-weight: 600; text-anchor: middle; }
+.ba .aside .unit-text { fill: var(--text-muted); font-size: 11px; font-weight: 500; }
+.ba .aside .arc { fill: none; stroke: var(--accent); stroke-width: 7; }
+@media screen { .ba .result-box:has(> .aside) { min-height: 124px; } }
+@media screen and (max-width: 30rem) {
+  .ba .aside { height: 72px; margin-left: 8px; }
+  .ba .result-box:has(> .aside) { min-height: 100px; }
+}
+.ba .result-box::after { content: ''; display: block; clear: both; }
+
+/* recipe tables: the rule under a row is blue for the row's share of the volume */
+@media screen {
+  .ba .table .share { background: linear-gradient(var(--accent), var(--accent)) no-repeat 0 100% / var(--share) 3px; transition: background-size 0.25s ease; }
+}
+@media (prefers-reduced-motion: reduce) { .ba .table .share { transition: none; } }
+@media print { .ba .aside { display: none; } }
+
+/* result tables: a row's name and its value sit on one line of text */
+.ba :is(.seq-props, .seq-checks) :is(th, td) { padding-block: 12px; vertical-align: baseline; }
+@media screen and (min-width: 48rem) { .ba :is(.seq-props, .seq-checks) :is(th, td) { padding-block: 7px; } }
+
+/* a sequence result: name on the left, its buttons on the same line at the right */
+.ba .seq-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; margin-bottom: 6px; }
+.ba .seq-top .seq-label { margin-bottom: 0; }
+.ba .seq-top .seq-actions { margin: 0 0 0 auto; }
+.ba .seq-top .btn { min-height: 44px; padding: 4px 14px; font-size: 15px; }
+@media screen and (min-width: 48rem) and (pointer: fine) { .ba .seq-top .btn { min-height: 32px; } }
+
+/* the four salt fields of Oligo Check in one row; the longest label gets the widest column */
+@media screen and (min-width: 72rem) { .ba .grid-2.of-4.salts { grid-template-columns: 1fr 1.25fr 1fr 1fr; } }
+/* on a narrow desktop window these two rows stay in pairs, or their labels and buttons wrap */
+@media screen and (min-width: 64rem) and (width < 72rem) { .ba .grid-2:is(.salts, .ends) { grid-template-columns: 1fr 1fr; } }
+
+
+/* dark letters on the light blue button look thinner than the light letters beside them: a hairline evens them out */
+@media screen { :root[data-theme='dark'] .ba .seg button[aria-pressed='true'] { -webkit-text-stroke: 0.35px currentColor; } }
+@media screen and (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .ba .seg button[aria-pressed='true'] { -webkit-text-stroke: 0.35px currentColor; }
+}
+
+@media print {
+  /* the chosen button is the strong one; browsers drop its fill and turn its white text grey */
+  .ba .seg button { border-color: #bbb; color: #666; font-weight: 400; }
+  .ba .seg button[aria-pressed='true'] { position: relative; z-index: 1; border-color: #000; background: #fff; color: #000; font-weight: 700; -webkit-text-stroke: 0; }
+
+  /* fields and paired recipes in the columns of the desktop */
+  .ba .grid-2.of-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .ba .grid-2.of-3.plus-2 { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .ba .plus-2 > .field { grid-column: span 2; }
+  .ba .plus-2 > .field:nth-child(n + 4) { grid-column: span 3; }
+  .ba .table-pair { display: grid; grid-template-columns: 1fr 1fr; column-gap: 20px; align-items: start; }
+  .ba .result-box { padding: 10px 16px; margin-top: 12px; }
+  .ba .result-value { font-size: 26px; }
+  .ba :is(.result-sub, .result-note) { margin-top: 3px; }
+  .ba .msg { margin-top: 12px; padding: 8px 14px; break-inside: avoid; }
+  /* printed tables ignore baseline alignment, so names and values share one size instead */
+  .ba :is(.seq-props, .seq-checks) :is(th, td) { padding-block: 5px; font-size: 15px; line-height: 1.5; vertical-align: top; }
+  .ba :is(p, table, pre) { --warn-text: #7c3f06; }   /* the dark theme's pale yellow does not read on paper */
+  .ba .seq-top { break-after: avoid; }
+
+  /* a plate stays with its heading, and its colours with their names */
+  .ba .plate { break-inside: avoid; margin-top: 6px; }
+  .ba .plate .field-hint:empty { display: none; }
+  .ba .legend { margin-top: 10px; }
+  .ba .plate.of-96 svg { max-width: 60%; }   /* one 96-well plate shares the sheet with its settings */
+  .ba .swatch, .ba .well-on { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .ba :is(.screen-only, .chart-readout) { display: none; }
+}

@@ -41,7 +41,7 @@ export default function Reagents() {
       <SelectField label="Reagent" value={preset ? s.reagent : ''} onChange={pick}
         options={[...REAGENTS.map((r) => r.name), { value: '', label: 'Custom' }]} />
       {hazard && <Msg kind="warn">{hazard} Check your supplier&apos;s safety data sheet.</Msg>}
-      <div className="grid-3">
+      <div className="grid-3 mm-settings">
         <NumField label="Purity (% w/w)" value={s.pct} onChange={(v) => edit({ pct: v })} />
         <NumField label="Density (g/mL)" value={s.density} onChange={(v) => edit({ density: v })} />
         <NumField label="MW (g/mol)" value={s.mw} onChange={(v) => edit({ mw: v })} />

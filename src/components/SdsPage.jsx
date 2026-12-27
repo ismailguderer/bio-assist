@@ -1,4 +1,5 @@
 import { NumField, Msg, Units, Toolbar, CopyButton, ClearButton, ShareButton, usePersist, parseNum, fmt, fmtMl, tsv } from '../shared'
+import { share } from '../bench'
 import { dec } from '../decimal'
 
 const INITIAL = { pct: '12', stackPct: '5', gels: '2', resVol: '5', stackVol: '2', extra: '10' }
@@ -27,12 +28,13 @@ const recipe = (rows, total) => {
 }
 
 function GelTable({ title, rows }) {
+  const total = rows.reduce((sum, [, ml]) => sum + ml, 0)
   return (
     <table className="table" style={{ marginTop: 16 }}>
-      <thead><tr><th>{title}</th><th style={{ textAlign: 'right' }}><Units>Volume</Units></th></tr></thead>
+      <thead><tr><th>{title}</th><th className="num"><Units>Volume</Units></th></tr></thead>
       <tbody>
         {rows.map(([name, ml]) => (
-          <tr key={name}><td>{dec(name)}</td><td className="highlight" style={{ textAlign: 'right' }}>{fmtMl(ml)}</td></tr>
+          <tr key={name} className="share" style={share(ml, total)}><td>{dec(name)}</td><td className="highlight num">{fmtMl(ml)}</td></tr>
         ))}
       </tbody>
     </table>
@@ -69,8 +71,10 @@ export default function SdsPage() {
       {!ok && <Msg kind="error">Use a resolving gel up to 20%, a stacking gel up to 10%, and volumes greater than zero.</Msg>}
       {res && (
         <div style={{ overflowX: 'auto' }}>
-          <GelTable title={`${fmt(v.pct)}% Resolving`} rows={res.res} />
-          <GelTable title={`${fmt(v.stackPct)}% Stacking`} rows={res.stack} />
+          <div className="table-pair">
+            <GelTable title={`${fmt(v.pct)}% Resolving`} rows={res.res} />
+            <GelTable title={`${fmt(v.stackPct)}% Stacking`} rows={res.stack} />
+          </div>
           <ol className="steps">
             <li>Mix everything except APS and TEMED; add those last, then pour immediately.</li>
             <li>Overlay the resolving gel with isopropanol or water while it sets.</li>

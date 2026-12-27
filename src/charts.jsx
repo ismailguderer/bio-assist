@@ -3,7 +3,7 @@ import { niceTicks, linePath, nearestIndex, placeLabels } from './chartmath'
 import { dec, group } from './decimal'
 
 /** Width of the element in pixels, kept current. The charts draw at that width so text keeps its size on a phone. */
-function useWidth() {
+export function useWidth() {
   const ref = useRef(null)
   const [w, setW] = useState(0)
   useLayoutEffect(() => {
@@ -171,9 +171,10 @@ const OM = { l: 34, r: 14, t: 8, b: 26 }
  * coordinates into those of the pasted sequence (the same ones the table shows). `unknown`: runs of N and gaps, drawn
  * over the lane tracks and under the bars. Bars with a stop codon are solid, those that run off the end are outlined.
  */
-export function OrfMap({ total, orfs, at = (p) => p, unknown = [], label }) {
+export function OrfMap({ total, orfs, at = (p) => p, unknown = [], label, picked = null, onPick, shared }) {
   const [ref, width] = useWidth()
-  const [hot, setHot] = useState(null)
+  const own = useState(null)
+  const [hot, setHot] = shared ?? own // `shared`: the table beside the map lights the same ORF
   const [kb, setKb] = useState(false) // arrow keys in use: only then does the readout announce itself
   const W = Math.max(width, 240)
   const iw = W - OM.l - OM.r
@@ -185,7 +186,15 @@ export function OrfMap({ total, orfs, at = (p) => p, unknown = [], label }) {
   const cur = orfs.includes(hot) ? hot : null // the list may change under the pointer
   // the keyboard walks the bars from the left end of the sequence to the right, longer first where two start together
   const sorted = [...orfs].sort((p, q) => at(p.start) - at(q.start) || q.aa - p.aa)
+  // a bar with a point at the end where reading stops
+  const bar = (o) => {
+    const x = sx(at(o.start)), w = Math.max(3, sx(at(o.end) + 1) - x), y = laneY(LANES.indexOf(o.frame)), t = Math.min(7, w * 0.6)
+    return o.strand === '+'
+      ? `M${x} ${y}H${x + w - t}L${x + w} ${y + LANE_H / 2}L${x + w - t} ${y + LANE_H}H${x}Z`
+      : `M${x + w} ${y}H${x + t}L${x} ${y + LANE_H / 2}L${x + t} ${y + LANE_H}H${x + w}Z`
+  }
   const key = (e) => {
+    if (onPick && cur && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onPick(cur); return }
     if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key) || sorted.length === 0) return
     e.preventDefault()
     setKb(true)
@@ -209,14 +218,11 @@ export function OrfMap({ total, orfs, at = (p) => p, unknown = [], label }) {
             {unknown.map((r) => (
               <rect key={`u${r.start}`} className="chart-unknown" x={sx(r.start)} y={OM.t} width={Math.max(1.5, sx(r.end + 1) - sx(r.start))} height={plotBottom - OM.t} />
             ))}
-            {orfs.map((o, i) => {
-              const a = at(o.start), b = at(o.end)
-              const x = sx(a)
-              return (
-                <rect key={i} className={`chart-orf${o.stop ? '' : ' open'}${cur === o ? ' hot' : ''}`} x={x} y={laneY(LANES.indexOf(o.frame))} width={Math.max(2, sx(b + 1) - x)} height={LANE_H} rx={3}
-                  onPointerEnter={() => { setKb(false); setHot(o) }} onPointerLeave={(e) => { if (e.pointerType !== 'touch') setHot(null) }} />
-              )
-            })}
+            {orfs.map((o, i) => (
+              <path key={i} className={`chart-orf${o.stop ? '' : ' open'}${cur === o ? ' hot' : ''}${picked === o ? ' picked' : ''}`} d={bar(o)} strokeLinejoin="round"
+                onClick={onPick && (() => onPick(o))}
+                onPointerEnter={() => { setKb(false); setHot(o) }} onPointerLeave={(e) => { if (e.pointerType !== 'touch') setHot(null) }} />
+            ))}
             <line className="chart-axis" x1={OM.l} x2={OM.l + iw} y1={plotBottom + 4} y2={plotBottom + 4} />
             {xTicks.map((t) => (
               <text key={t} className="chart-tick" x={sx(t)} y={plotBottom + 18} textAnchor="middle">{group(t)}</text>
@@ -235,7 +241,7 @@ export function OrfMap({ total, orfs, at = (p) => p, unknown = [], label }) {
             <span><strong>{cur.frame}</strong> {cur.strand === '+' ? `${group(at(cur.start))}–${group(at(cur.end))}` : `complement(${group(at(cur.start))}–${group(at(cur.end))})`}</span>
             <span><strong>{cur.aa}</strong> <span className="chart-readname">aa{!cur.stop && ', no stop'}</span></span>
           </>
-        ) : <span className="chart-readname">Hover or touch a bar, or focus the map and use the arrow keys; the table above lists every one.</span>}
+        ) : <span className="chart-readname">Hover or touch a bar, or focus the map and use the arrow keys; the table {onPick ? 'below' : 'above'} lists every one.</span>}
       </figcaption>
     </figure>
   )

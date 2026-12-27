@@ -1,0 +1,160 @@
+/* ── Drawings (drawings.jsx) ── */
+.ba .vessel { flex: none; overflow: visible; }
+.ba .v-wall { fill: none; stroke: var(--text-secondary); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.ba .v-mark { stroke: var(--text-secondary); stroke-width: 1; opacity: 0.6; }
+.ba .v-stock { fill: var(--accent); }
+.ba .v-rest { fill: color-mix(in srgb, var(--accent) 20%, transparent); }
+.ba .v-mix { fill: color-mix(in srgb, var(--accent) 62%, var(--bg-input)); }
+.ba .vessel rect { transition: y 0.45s ease, height 0.45s ease; }
+
+/* a vessel beside the answer it shows */
+.ba .beside { display: flex; align-items: flex-start; gap: 18px; margin-top: 16px; }
+.ba .beside > :last-child:not(svg) { flex: 1; min-width: 0; margin-top: 0; }
+
+.ba .says > :first-child { margin-top: 0; }
+.ba .split .field-hint { text-align: left; }
+
+/* ── Serial Dilution ── */
+.ba .series { margin-top: 14px; }
+.ba .series svg { display: block; overflow: visible; }
+.ba .series text { text-anchor: middle; font-family: var(--font-body); }
+.ba .s-move { fill: none; stroke: var(--border-control); stroke-width: 1.25; stroke-linecap: round; stroke-linejoin: round; }
+.ba .s-move.hot { stroke: var(--accent); stroke-width: 2; }
+.ba .s-vol { fill: var(--text-secondary); font-size: 13px; }
+.ba .s-gap { fill: var(--text-secondary); font-size: 22px; }
+.ba .s-hit { fill: transparent; }
+.ba .s-liquid { fill: var(--accent); }
+.ba .s-wall { fill: none; stroke: var(--text-secondary); stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.ba .s-conc { fill: var(--text-primary); font-size: 14px; font-weight: 600; }
+.ba .s-name { fill: var(--text-secondary); font-size: 12.5px; }
+.ba .s-tube.hot .s-wall { stroke: var(--accent); stroke-width: 2; }
+.ba .s-tube.hot .s-conc { fill: var(--accent-text); }
+.ba .table tr.hot td { background: color-mix(in srgb, var(--accent) 9%, transparent); }
+
+/* ── Cell Seeding ── */
+.ba .g-line { fill: none; stroke: var(--text-secondary); stroke-width: 1.25; }
+.ba .g-fine { fill: none; stroke: var(--border-control); stroke-width: 0.5; opacity: 0.7; }
+.ba .g-on { fill: color-mix(in srgb, var(--accent) 28%, transparent); }
+.ba .count-grid { flex: none; }
+.ba .seed-plate { display: block; width: 100%; max-width: 15rem; margin: 16px auto 0; }
+.ba .p-edge { fill: none; stroke: var(--border-control); stroke-width: 1.25; }
+.ba .p-well { fill: transparent; stroke: var(--border-control); stroke-width: 1; cursor: pointer; transition: fill 0.2s ease; }
+.ba .p-well.on { fill: color-mix(in srgb, var(--accent) 62%, var(--bg-input)); stroke: var(--accent); }
+.ba .p-well:hover { stroke: var(--text-primary); stroke-width: 1.75; }
+
+/* ── Master Mix: tick off what is in the tube ── */
+.ba .tick { display: flex; align-items: center; gap: 10px; cursor: pointer; }
+.ba .tick input {
+  appearance: none; flex: none; position: relative; width: 20px; height: 20px; margin: 0;
+  border: 1.5px solid var(--border-control); border-radius: 4px; background: var(--bg-input); cursor: pointer;
+}
+.ba .tick:hover input { border-color: var(--accent); }
+.ba .tick input:checked { background: var(--accent); border-color: var(--accent); }
+.ba .tick input:checked::after {
+  content: ''; position: absolute; left: 5px; top: 1px; width: 6px; height: 11px;
+  border: solid var(--on-accent); border-width: 0 2px 2px 0; transform: rotate(42deg);
+}
+.ba .tick input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ba tr.done td { color: var(--text-muted); font-weight: 400; }
+.ba tr.done .tick span { text-decoration: line-through; text-decoration-thickness: 1px; }
+.ba .mm-pour { display: flex; align-items: center; gap: 14px; margin-top: 12px; }
+.ba .mm-pour .steps { flex: 1; min-width: 0; margin-top: 0; margin-left: 20px; }
+
+@media screen and (min-width: 64rem) {
+  /* what goes in on the left, the answer beside it, in view while the values change */
+  .ba .split { display: grid; grid-template-columns: minmax(0, 1.27fr) minmax(0, 1fr); column-gap: 22px; align-items: start; }
+  .ba .split > :first-child { padding-right: 22px; border-right: 1px solid var(--border-primary); }
+  .ba .split > .answer { position: sticky; top: 16px; }
+  .ba .split > .answer > :first-child { margin-top: 0; }
+  .ba .split > :first-child > .field:last-child { margin-bottom: 0; }
+  .ba .split .result-box { padding: 14px 18px; }
+  .ba .split .result-value { font-size: 28px; }
+  .ba .split .says .result-value { font-size: 22px; line-height: 1.3; }
+  .ba .mm-pour .steps { font-size: 16px; line-height: 1.5; }
+  .ba .mm-pour .vessel { width: 51px; height: 120px; }
+  .ba .answer .toolbar { gap: 6px; }
+  .ba .answer .toolbar .btn { padding-inline: 12px; font-size: 15px; white-space: nowrap; }
+  .ba .split + .ba-sub { margin-top: 22px; }
+
+  /* Serial Dilution: the steps beside the table */
+  .ba .serial-out { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); column-gap: 24px; align-items: start; margin-top: 6px; }
+  .ba .serial-out .steps { margin: 8px 0 0 20px; font-size: 16px; }
+  .ba .serial-out .toolbar { flex-wrap: nowrap; gap: 6px; }
+  .ba .serial-out .toolbar .btn { padding-inline: 10px; font-size: 15px; white-space: nowrap; }
+
+  /* Cell Seeding: counting and seeding side by side */
+  .ba .seed-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr); column-gap: 20px; align-items: start; }
+  .ba .seed-cols > div { min-width: 0; }
+  .ba .seed-cols > div + div { padding-left: 20px; border-left: 1px solid var(--border-primary); }
+  .ba .seed-cols .ba-sub { margin-top: 0; }
+  .ba .seed-cols .grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 14px; }
+  .ba .seed-cols .field-hint { text-align: left; }
+  .ba .seed-cols .seg { gap: 4px; }
+  .ba .seed-cols .seg button { padding-inline: 6px; font-size: 15px; letter-spacing: -0.01em; }
+}
+@media (max-width: 63.99rem) {
+  .ba .seed-cols > div + div > .ba-sub { margin-top: 32px; }
+  .ba .split + .ba-sub { margin-top: 32px; }
+}
+
+@media print {
+  .ba .vessel, .ba .series, .ba .count-grid, .ba .seed-plate { display: none; }
+  .ba .beside { display: block; }
+  /* empty boxes to tick by hand */
+  .ba .tick input { width: 12px; height: 12px; border-color: #444; background: none !important; }
+  .ba .tick input::after { display: none; }
+  .ba tr.done td { color: inherit; }
+  .ba tr.done .tick span { text-decoration: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ba .vessel rect, .ba .p-well { transition: none; }
+}
+
+/* two columns where the left one is taller: the answer sits level with its middle */
+@media screen and (min-width: 64rem) {
+  .ba .split > .answer, .ba .mm-cols > .mm-out { align-self: center; }
+  /* the divider belongs to the tall column, or it would be only as long as the answer */
+  .ba .mm-cols > .mm-in { padding-right: 22px; border-right: 1px solid var(--border-primary); }
+  .ba .mm-cols > .mm-out { padding-left: 0; border-left: 0; }
+}
+/* Serial Dilution: the steps in a narrow box, box and buttons together as tall as the table */
+@media screen and (min-width: 64rem) {
+  .ba .serial-out { grid-template-columns: minmax(0, 1fr) 15.5rem; grid-template-rows: 1fr auto; column-gap: 16px; }
+  .ba .serial-out > div:last-child { display: contents; }
+  .ba .serial-out > .table-scroll { grid-column: 1; grid-row: 1 / span 2; margin: 0; }
+  .ba .serial-out > .table-scroll .table { margin: 0; }
+  .ba .serial-out .steps {
+    grid-column: 2; grid-row: 1; align-self: stretch; display: flex; flex-direction: column; justify-content: center;
+    margin: 32px 0 0; padding: 6px 10px 6px 28px; font-size: 14px; line-height: 1.4;   /* 32px: it starts under the table's header row */
+    border: 1px solid var(--border-primary); border-radius: var(--radius-sm); background: var(--bg-input);
+  }
+  .ba .serial-out > div:last-child > :not(.steps) { grid-column: 2; }
+  .ba .serial-out .toolbar { grid-row: 2; margin: 8px 0 0; }
+  .ba .serial-out .toolbar .btn { flex: 1 1 auto; justify-content: center; padding-inline: 8px; }
+}
+/* Translate: every row of settings, in both columns, has one length and buttons of one size within it */
+@media screen {
+  .ba .seq-cols.seq-options > div .seg { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+}
+/* Cell Seeding: Method and Plate fill their line; the note sits level with the middle of the grid */
+@media screen {
+  .ba .seed-cols .seg button { flex: 1 1 auto; justify-content: center; }
+  .ba .seed-cols .beside { align-items: center; }
+  .ba .seed-cols .says > :last-child { margin-bottom: 0; }
+}
+/* the two Method buttons sit exactly over the two columns of boxes below them */
+@media screen {
+  .ba .seed-cols > div:first-child .seg { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 14px; }
+}
+/* dragging across the plate picks wells, so it neither scrolls the page nor selects text */
+.ba .seed-plate { touch-action: none; user-select: none; }
+
+/* Unit Converter: the four conversions share the whole width; Molecule fills its column */
+@media screen {
+  .ba .unit-col > .field .seg { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ba .unit-col .split .seg button { flex: 1 1 0; justify-content: center; }
+}
+@media screen and (min-width: 48rem) {
+  .ba .unit-col > .field .seg { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}

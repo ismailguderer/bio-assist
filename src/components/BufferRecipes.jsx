@@ -108,10 +108,11 @@ export default function BufferRecipes() {
   ])
 
   return (
-    <div>
+    <div className="split">
+      <div>
       <SegField label="Buffer" value={s.buffer} onChange={(buffer) => set({ buffer, strength: String(BUFFERS[buffer].strengths[0]) })}
         options={Object.keys(BUFFERS)} />
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 10 }}>
         <NumField label="Final Volume" value={s.volume} onChange={(volume) => set({ volume })}
           units={Object.keys(VOLUME)} unit={s.volumeUnit} onUnit={(volumeUnit) => set({ volumeUnit })} />
         <SegField label="Strength" value={String(strength)} onChange={(v) => set({ strength: v })}
@@ -126,7 +127,9 @@ export default function BufferRecipes() {
         Composition at 1×: {dec(buf.final)}
         {strength > 1 && ` (this is a ${dec(strength)}× stock; dilute 1:${dec(strength)} for use)`}
       </div>
+      </div>
 
+      <div className="answer">
       {vol === null && <Msg>Enter the final volume.</Msg>}
       {vol !== null && !(vol > 0) && <Msg kind="error">Final volume must be a number greater than zero.</Msg>}
       {tooConcentrated && <Msg kind="error">The liquid stocks alone exceed the final volume; this strength cannot be made from these stocks.</Msg>}
@@ -135,10 +138,10 @@ export default function BufferRecipes() {
           <table className="table">
             <tbody>
               {rows.map((r) => (
-                <tr key={r.name}><td>{r.name}</td><td className="highlight" style={{ textAlign: 'right' }}>{r.amount}</td></tr>
+                <tr key={r.name}><td>{r.name}</td><td className="highlight num">{r.amount}</td></tr>
               ))}
-              <tr><td>dH₂O</td><td className="highlight" style={{ textAlign: 'right' }}>{fill}</td></tr>
-              {pH && <tr><td>pH</td><td className="highlight" style={{ textAlign: 'right' }}>{pH}</td></tr>}
+              <tr><td>dH₂O</td><td className="highlight num">{fill}</td></tr>
+              {pH && <tr><td>pH</td><td className="highlight num">{pH}</td></tr>}
             </tbody>
           </table>
           {s.buffer === 'TBS' && <div className="field-hint">Adjust the pH before filling up to the final volume.</div>}
@@ -149,6 +152,7 @@ export default function BufferRecipes() {
         {showRecipe && <><CopyButton text={text} label="Copy Recipe" /><ShareButton toolKey="buffers" state={s} /></>}
         <ClearButton onClick={reset} label="Reset" />
       </Toolbar>
+      </div>
     </div>
   )
 }

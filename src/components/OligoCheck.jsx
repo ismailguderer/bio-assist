@@ -1,9 +1,12 @@
+import { Fragment, useState } from 'react'
 import { TextField, NumField, SegField, Msg, Doi, Result, Toolbar, ClearButton, ShareButton, usePersist, useToolLink, parseNum, fmt } from '../shared'
 import {
   toDna, gcContent, reverseComplement, tmNearestNeighbour, tmBasic, oligoMass, longestRun,
   longestComplementary, longestHairpin,
 } from '../seq'
 import { SeqBlock } from '../seqparts'
+import { Bases, Hairpin, Dimer, MAX_DRAWN } from '../strands'
+import { hairpinAt, dimerAt, runAt } from '../pairing'
 
 /** Magnesium and dNTPs (mM) each mode starts with: a standard PCR buffer, or none. */
 const DEFAULTS = { template: { mg: '1.5', dntp: '0.8' }, oligo: { mg: '0', dntp: '0' } }
@@ -51,7 +54,25 @@ function Verdict({ ok, note }) {
   return <td><span className={ok ? 'seq-ok' : 'seq-warn'}>{ok ? 'OK' : 'Check'}</span>{note && <span className="seq-note"> {note}</span>}</td>
 }
 
+/** The bases each check is about, as a test of the position. */
+function basesOf(label, seq) {
+  const n = seq.length
+  if (label === 'GC content') return (i) => 'GC'.includes(seq[i])
+  if (label.startsWith('Last 5')) return (i) => i >= n - 5
+  if (label.startsWith('3′')) return (i) => i === n - 1
+  if (label.startsWith('Longest')) { const r = runAt(seq); return (i) => i >= r.i && i < r.i + r.len }
+  if (label.startsWith('Hairpin')) { const h = hairpinAt(seq); return (i) => (i >= h.i && i < h.i + h.len) || (i > h.j - h.len && i <= h.j) }
+  if (label.startsWith('Self')) { const d = dimerAt(seq, seq), last = n - 1 - d.j; return (i) => (i >= d.i && i < d.i + d.len) || (i > last - d.len && i <= last) }
+  return () => true
+}
+
 function Oligo({ title, a }) {
+  const [hot, setHot] = useState(null)
+  const drawn = a.seq.length <= MAX_DRAWN
+  // a fold or a dimer is drawn once it is long enough to be flagged
+  const drawing = (c) => (!drawn || c.ok !== false ? null
+    : c.label === 'Hairpin stem' ? <Hairpin seq={a.seq} />
+      : c.label === 'Self-dimer stretch' ? <Dimer a={a.seq} b={a.seq} /> : null)
   return (
     <div className="seq-rec">
       <h3 className="ba-sub">{title}</h3>
@@ -65,15 +86,22 @@ function Oligo({ title, a }) {
           <div className="result-sub">nearest-neighbour · basic estimate {a.tmBasic === null ? '—' : `${fmt(a.tmBasic, 3)} °C`}{a.mass !== null && ` · ${fmt(a.mass, 5)} Da`}</div>
         </Result>
       )}
+      {drawn && <Bases seq={a.seq} lit={hot && basesOf(hot, a.seq)} />}
       <table className="table seq-checks">
         <tbody>
-          {a.checks.map((c) => (
-            <tr key={c.label}>
-              <th scope="row">{c.label}</th>
-              <td>{c.value}</td>
-              <Verdict ok={c.ok} note={c.note} />
-            </tr>
-          ))}
+          {a.checks.map((c) => {
+            const picture = drawing(c)
+            return (
+              <Fragment key={c.label}>
+                <tr onPointerEnter={() => setHot(c.label)} onPointerLeave={(e) => { if (e.pointerType !== 'touch') setHot(null) }}>
+                  <th scope="row">{c.label}</th>
+                  <td>{c.value}</td>
+                  <Verdict ok={c.ok} />
+                </tr>
+                {c.note && <tr className="drawn"><td colSpan={3}><span className="seq-note">{c.note}</span>{picture}</td></tr>}
+              </Fragment>
+            )
+          })}
         </tbody>
       </table>
       <SeqBlock label="Reverse complement" note="(5′→3′)" seq={reverseComplement(a.seq)} />
@@ -101,11 +129,9 @@ export default function OligoCheck() {
       <TextField label="Primer (5′→3′)" value={s.fwd} onChange={(v) => set({ fwd: v })} placeholder="e.g. AGCGGATAACAATTTCACACAGGA" />
       <TextField label="Second Primer, Optional (5′→3′)" value={s.rev} onChange={(v) => set({ rev: v })} placeholder="Reverse primer, written 5′→3′ as ordered" />
       <SegField label="Primer Binds To" value={s.binds} options={[{ value: 'template', label: 'A long template' }, { value: 'oligo', label: 'Its complementary oligo' }]} onChange={(v) => set({ binds: v, ...(s.mg === DEFAULTS[s.binds].mg && s.dntp === DEFAULTS[s.binds].dntp ? DEFAULTS[v] : {}) })} />
-      <div className="grid-2">
+      <div className="grid-2 of-4 salts">
         <NumField label="Sodium (mM)" value={s.na} onChange={(v) => set({ na: v })} presets={[50, 100]} />
         <NumField label={s.binds === 'oligo' ? 'Each Strand (nM)' : 'Primer Concentration (nM)'} value={s.conc} onChange={(v) => set({ conc: v })} presets={[250, 500]} />
-      </div>
-      <div className="grid-2">
         <NumField label="Magnesium (mM)" value={s.mg} onChange={(v) => set({ mg: v })} presets={[0, 1.5, 3]} />
         <NumField label="{dNTPs}, Total (mM)" value={s.dntp} onChange={(v) => set({ dntp: v })} presets={[0, 0.8]} />
       </div>
@@ -115,8 +141,12 @@ export default function OligoCheck() {
       {rev.length > MAX_OLIGO && <Msg kind="error">The second primer has {rev.length} bases. Oligo Check handles up to {MAX_OLIGO}.</Msg>}
       {!fwd && !rev && naOk && concOk && <Msg>Paste a primer to get its melting temperature, GC content and a list of things to check.</Msg>}
 
-      {A && <Oligo title={B ? 'Primer 1' : 'Primer'} a={A} />}
-      {B && <Oligo title="Primer 2" a={B} />}
+      {(A || B) && (
+        <div className={A && B ? 'oligos two' : 'oligos'}>
+          {A && <Oligo title={B ? 'Primer 1' : 'Primer'} a={A} />}
+          {B && <Oligo title="Primer 2" a={B} />}
+        </div>
+      )}
       {pair && (
         <div className="seq-rec">
           <h3 className="ba-sub">Primer Pair</h3>
@@ -132,6 +162,9 @@ export default function OligoCheck() {
                 <td>{pair.cross} bp</td>
                 <Verdict ok={pair.cross < 5} note={pair.cross >= 5 ? 'The two primers can pair with each other.' : ''} />
               </tr>
+              {pair.cross >= 5 && fwd.length <= MAX_DRAWN && rev.length <= MAX_DRAWN && (
+                <tr className="drawn" aria-hidden="true"><td colSpan={3}><Dimer a={fwd} b={rev} /></td></tr>
+              )}
             </tbody>
           </table>
         </div>

@@ -21,13 +21,16 @@ export default function AgaroseGel() {
   ])
 
   return (
-    <div>
+    <div className="split">
+      <div>
       <NumField label="Gel (%)" value={s.pct} onChange={(v) => set({ pct: v })} presets={[0.8, 1, 1.5, 2]} presetSuffix="%" />
       <NumField label="Volume (mL)" value={s.volume} onChange={(v) => set({ volume: v })} presets={[30, 50, 100]} presetSuffix=" mL" />
       <SegField label="Buffer" value={s.buffer} options={['TAE', 'TBE']} onChange={(buffer) => set({ buffer })} />
       <NumField label="Stain Stock (×, optional)" value={s.stain} onChange={(v) => set({ stain: v })} presets={[10000, 1000]} presetSuffix="×"
         hint="e.g. SYBR Safe or GelRed at 10,000×." />
+      </div>
 
+      <div className="answer">
       {!ok && <Msg kind={s.pct === '' || s.volume === '' ? 'hint' : 'error'}>Enter a gel percentage and volume greater than zero.</Msg>}
       {ok && pct > 4 && <Msg kind="warn">Above 4%, agarose rarely dissolves well; check the percentage.</Msg>}
       {ok && (
@@ -39,6 +42,7 @@ export default function AgaroseGel() {
         </Result>
       )}
       <Toolbar>{ok && <CopyButton text={text} label="Copy Recipe" />}<ShareButton toolKey="agarose" state={s} /><ClearButton onClick={reset} label="Reset" /></Toolbar>
+      </div>
     </div>
   )
 }

@@ -1,0 +1,87 @@
+/* ── Oligo Check: the primer, its hairpin and its dimers (strands.jsx) ── */
+.ba .bases { display: flex; flex-wrap: wrap; align-items: baseline; margin-top: 12px; font: 500 16px/1.5 var(--font-mono); }
+.ba .bases > span { min-width: 0.92em; padding: 1px 0; text-align: center; border-radius: 3px; transition: background-color 0.15s ease, color 0.15s ease; }
+.ba .bases .at { color: var(--text-secondary); }
+.ba .bases .gc { color: var(--text-primary); font-weight: 700; }
+.ba .bases .end { padding-inline: 0 6px; font: 400 13px/1.5 var(--font-body); color: var(--text-muted); }
+.ba .bases .end:last-child { padding-inline: 6px 0; }
+.ba .bases .lit { background: var(--accent); color: var(--on-accent); }
+/* the drawing has a measured pixel width: it must not hold its column open when the column narrows */
+.ba .pairing { padding: 2px 0 6px; contain: inline-size; }
+.ba .pairing svg { display: block; }
+.ba .pairing text { text-anchor: middle; font: 500 13px var(--font-mono); }
+.ba .o-free { fill: var(--text-muted); }
+.ba .o-loop { paint-order: stroke; stroke: var(--bg-secondary); stroke-width: 5px; }
+.ba .o-pair { fill: var(--accent-text); }
+.ba .pairing .o-pair { font-weight: 700; }
+.ba .pairing .o-end { fill: var(--text-muted); font: 400 12px var(--font-body); }
+.ba .o-bond { stroke: var(--accent); stroke-width: 1.5; }
+.ba .o-line { fill: none; stroke: var(--text-muted); stroke-width: 1.5; stroke-linecap: round; }
+.ba .o-line.faint { stroke: var(--border-primary); }
+.ba .o-zone { fill: color-mix(in srgb, var(--accent) 8%, transparent); }
+/* the row above a drawing gives its rule to the drawing */
+.ba .seq-checks tr:has(+ .drawn) > * { border-bottom: 0; padding-bottom: 2px; }
+.ba .seq-checks .drawn td, .ba .oligos .seq-checks .drawn td { padding: 0 0 4px; }
+.ba .seq-checks .drawn .seq-note { display: block; padding-bottom: 4px; font-size: 14px; }
+.ba .oligos .seq-checks :is(th, td) { padding-block: 6px; }
+.ba .oligos .seq-checks td:nth-child(3) { width: 1%; white-space: nowrap; text-align: right; }
+.ba .seq-checks tr:not(.drawn):hover > * { background: color-mix(in srgb, var(--accent) 6%, transparent); }
+
+@media screen and (min-width: 64rem) {
+  /* a pair of primers stands side by side */
+  .ba .oligos.two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; }
+  .ba .oligos.two .seq-checks :is(th, td) { font-size: 15px; }
+}
+@media (prefers-reduced-motion: reduce) { .ba .bases > span { transition: none; } }
+@media print { .ba :is(.pairing, .bases) { display: none; } }
+
+/* ── Translate & ORFs: one frame read codon by codon ── */
+.ba .codons-box { margin: 10px 0 14px; padding: 10px 14px 12px; border: 1px solid var(--border-primary); border-radius: var(--radius-sm); background: var(--bg-input); }
+.ba .codons-head { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-bottom: 8px; font-size: 15px; color: var(--text-secondary); }
+.ba .codons-head strong { color: var(--accent-text); }
+.ba .codons { display: grid; grid-template-columns: repeat(auto-fill, minmax(34px, 1fr)); row-gap: 4px; max-height: 13.5rem; overflow-y: auto; }
+.ba .codons:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ba .codon { display: grid; justify-items: center; border-radius: 3px; font: 400 12px/1.35 var(--font-mono); color: var(--text-secondary); }
+.ba .codon:nth-child(even) { background: color-mix(in srgb, var(--accent) 6%, transparent); }
+.ba .codon b { font-size: 15px; font-weight: 700; color: var(--text-primary); }
+.ba .codon i { min-height: 1.35em; font: 400 11px/1.35 var(--font-body); color: var(--text-muted); }
+.ba .codon.first { background: var(--accent); color: var(--on-accent); }
+.ba .codon.first :is(b, i) { color: var(--on-accent); }
+.ba .codon.stop, .ba .codon.stop b { color: var(--warn-text); }
+.ba .codon.stop { background: color-mix(in srgb, var(--warn-text) 12%, transparent); }
+.ba .chart-orf.picked { stroke: var(--text-primary); stroke-width: 2; }
+.ba .orf-pick { min-width: 44px; min-height: 36px; padding: 0 8px; border: 1px solid transparent; border-radius: var(--radius-sm); background: none; color: inherit; font: inherit; text-align: center; cursor: pointer; }
+.ba .orf-pick:hover { color: var(--accent-text); border-color: var(--accent); }
+.ba .orf-pick[aria-pressed='true'] { background: var(--accent); color: var(--on-accent); }
+.ba .orf-table tbody tr { cursor: pointer; }
+.ba .orf-table tbody tr:hover td, .ba .orf-table tr.hot td { background: color-mix(in srgb, var(--accent) 9%, transparent); }
+@media screen and (min-width: 48rem) and (pointer: fine) {
+  .ba .orf-table td { padding-block: 4px; }
+  .ba .orf-table .btn { min-height: 32px; padding-block: 2px; font-size: 15px; }
+  .ba .orf-pick { min-height: 30px; }
+}
+@media print { .ba .codons-box { display: none; } }
+
+/* ── A260: where the purity ratios fall ── */
+@media screen and (min-width: 64rem) {
+  .ba .split.pairs .grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 14px; }
+}
+.ba .ratios { display: grid; gap: 10px; margin-top: 14px; }
+.ba .ratio { display: block; width: 100%; height: 40px; overflow: visible; }
+.ba .ratio text { fill: var(--text-muted); font: 500 12px var(--font-body); }
+.ba .ratio .r-name { fill: var(--text-secondary); font-size: 13px; }
+.ba .r-track { fill: color-mix(in srgb, var(--accent) 18%, transparent); }
+.ba .r-ok { fill: var(--accent); }
+.ba .r-mark { fill: var(--text-primary); stroke: var(--bg-readout); stroke-width: 2; }
+.ba .r-mark.out { fill: var(--warn-text); }
+@media print { .ba .ratios { display: none; } }
+
+/* ── qPCR Plate: one target or one sample at a time ── */
+.ba .plate-well { transition: opacity 0.15s ease; }
+.ba .plate-well.dim { opacity: 0.2; }
+.ba .legend button { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 10px 0 6px; margin-left: -6px; border: 1px solid transparent; border-radius: 999px; background: none; color: inherit; font: inherit; cursor: pointer; }
+.ba .legend button:hover { border-color: var(--border-control); color: var(--text-primary); }
+.ba .legend button[aria-pressed='true'] { border-color: var(--accent); color: var(--text-primary); }
+@media (pointer: coarse) { .ba .legend button { min-height: 44px; } }
+@media (prefers-reduced-motion: reduce) { .ba .plate-well { transition: none; } }
+@media print { .ba .plate-well.dim { opacity: 1; } }

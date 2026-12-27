@@ -1,6 +1,7 @@
 import { useId } from 'react'
 import { NumField, SelectField, TextField, Units, Msg, Toolbar, CopyButton, ClearButton, ShareButton, usePersist, useNumberText, parseNum, fmt, fmtVol, tsv, MIN_PIPETTE_UL } from '../shared'
 import { MIX_TEMPLATES } from '../data'
+import { share } from '../bench'
 import { dec } from '../decimal'
 
 const KINDS = [
@@ -152,9 +153,10 @@ export default function MasterMix() {
   ])
 
   return (
-    <div>
+    <div className="mm-cols">
+      <div className="mm-in">
       <SelectField label="Template" value={s.template} onChange={loadTemplate} options={options} />
-      <div className="grid-3">
+      <div className="grid-3 mm-settings">
         <NumField label="# Reactions" value={s.n} onChange={(n) => set({ n })} />
         <NumField label="Extra %" value={s.extra} onChange={(extra) => set({ extra })} presets={[0, 10]} presetSuffix="%" />
         <NumField label="Rxn Vol (µL)" value={s.rxnVol} onChange={(rxnVol) => set({ rxnVol })} />
@@ -168,18 +170,20 @@ export default function MasterMix() {
       <Toolbar>
         <button type="button" className="btn" onClick={() => set({ components: [...s.components, { name: '', kind: 'fixed', vol: '1' }] })}>Add Component</button>
       </Toolbar>
+      </div>
 
+      <div className="mm-out">
       {r.error && <Msg kind="error">{r.error}</Msg>}
       {r.overfull && <Msg kind="error">The components exceed the reaction volume. Lower some volumes or raise the reaction volume.</Msg>}
       {ready && (
         <div style={{ marginTop: 16, overflowX: 'auto' }}>
           <table className="table">
-            <thead><tr><th>Master Mix</th><th><Units>Per rxn (µL)</Units></th><th>×{fmt(r.total, 3)} <Units>(µL)</Units></th></tr></thead>
+            <thead><tr><th>Master Mix</th><th className="num"><Units>Per rxn (µL)</Units></th><th className="num">×{fmt(r.total, 3)} <Units>(µL)</Units></th></tr></thead>
             <tbody>
               {r.mix.map((c, i) => (
-                <tr key={i}><td>{c.label}</td><td>{fmtVol(c.perRxn)}</td><td className="highlight">{fmtVol(c.perRxn * r.total)}</td></tr>
+                <tr key={i} className="share" style={share(c.perRxn, r.aliquot)}><td>{c.label}</td><td className="num">{fmtVol(c.perRxn)}</td><td className="num highlight">{fmtVol(c.perRxn * r.total)}</td></tr>
               ))}
-              <tr><td className="total">Total</td><td className="total">{fmtVol(r.aliquot)}</td><td className="total">{fmtVol(r.aliquot * r.total)}</td></tr>
+              <tr><td className="total">Total</td><td className="num total">{fmtVol(r.aliquot)}</td><td className="num total">{fmtVol(r.aliquot * r.total)}</td></tr>
             </tbody>
           </table>
           <ol className="steps">
@@ -207,6 +211,7 @@ export default function MasterMix() {
         {s.saved[s.template] && <button type="button" className="btn" onClick={removeSaved}>Delete Template</button>}
         <ClearButton onClick={resetAll} label="Reset" />
       </Toolbar>
+      </div>
     </div>
   )
 }

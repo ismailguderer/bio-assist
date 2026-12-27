@@ -60,9 +60,10 @@ export default function Dilution() {
   )
 
   return (
-    <div>
-      {KEYS.map(field)}
+    <div className="split">
+      <div className="unit-col">{KEYS.map(field)}</div>
 
+      <div className="answer">
       {!sameFamily && (
         <Msg kind="error">C₁ and C₂ need the same kind of unit (molar, mass, %, or ×). To convert between mass and molar, use Unit Converter.</Msg>
       )}
@@ -88,6 +89,7 @@ export default function Dilution() {
         </>
       )}
       <Toolbar><ShareButton toolKey="dilution" state={s} /><ClearButton onClick={reset} /></Toolbar>
+      </div>
     </div>
   )
 }

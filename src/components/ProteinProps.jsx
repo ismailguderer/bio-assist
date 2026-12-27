@@ -138,16 +138,16 @@ export default function ProteinProps() {
         placeholder={three ? 'Met-Ser-Glu-Leu-Ala-Met' : 'MSELAMKLVV\nor FASTA: >name followed by the sequence'}
         hint="One or many sequences. Stop codons (*) and unknown letters are ignored."
       />
-      <div className="grid-2">
+      <div className="grid-2 of-3 ends">
         <SegField label="N-terminus" value={pressed('acetyl', 'acetyl')} options={[{ value: 'free', label: 'Free' }, { value: 'acetyl', label: 'Acetyl (Ac-)' }]} onChange={(v) => clickEnd({ nterm: v })} />
         <SegField label="C-terminus" value={pressed('amide', 'amide')} options={[{ value: 'free', label: 'Free' }, { value: 'amide', label: 'Amide (-NH₂)' }]} onChange={(v) => clickEnd({ cterm: v })} />
+        <SegField label="Cysteines (for ε₂₈₀)" value={s.cystines} options={[{ value: 'no', label: 'Reduced' }, { value: 'yes', label: 'Disulfides' }]} onChange={(v) => set({ cystines: v })} />
       </div>
       <div className="grid-2">
         <NumField label="Net Charge at pH" value={s.ph} onChange={(v) => set({ ph: v })} presets={[5, 7, 7.4, 8]} />
-        <SegField label="Cysteines (for ε₂₈₀)" value={s.cystines} options={[{ value: 'no', label: 'Reduced' }, { value: 'yes', label: 'Disulfides' }]} onChange={(v) => set({ cystines: v })} />
+        <SegField label="Hydropathy Plot Window (residues)" value={s.win} options={[{ value: '7', label: '7' }, { value: '9', label: '9' }, { value: '19', label: '19' }]} onChange={(v) => set({ win: v })} />
       </div>
       {s.ph.trim() !== '' && !phOk && <Msg kind="error">pH must be a number from 0 to 14.</Msg>}
-      <SegField label="Hydropathy Plot Window (residues)" value={s.win} options={[{ value: '7', label: '7' }, { value: '9', label: '9' }, { value: '19', label: '19' }]} onChange={(v) => set({ win: v })} />
 
       {rows.length === 0 && !tooLong && <Msg>Paste a protein to get its mass, isoelectric point, charge and extinction coefficient.</Msg>}
       <RecordNotices hidden={hidden} tooLong={tooLong} />

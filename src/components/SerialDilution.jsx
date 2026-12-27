@@ -1,5 +1,7 @@
 import { Units, NumField, Msg, Toolbar, CopyButton, ClearButton, ShareButton, usePersist, parseNum, fmt, fmtVol, tsv, MIN_PIPETTE_UL } from '../shared'
+import { useState } from 'react'
 import { dec } from '../decimal'
+import { Series } from '../drawings'
 
 const CONC_UNITS = ['M', 'mM', 'µM', 'nM', 'mg/mL', 'µg/mL', 'ng/µL', 'cells/mL', '%']
 const INITIAL = { stock: '100', stockUnit: 'µM', factor: '10', steps: '5', volume: '100' }
@@ -19,6 +21,7 @@ function check(s) {
 export default function SerialDilution() {
   const [s, set, reset] = usePersist('serial', INITIAL, CHOICES)
   const { v, error } = check(s)
+  const [hot, setHot] = useState(null)   // the tube under the pointer, in the drawing or in the table
 
   let plan = null
   if (v) {
@@ -49,12 +52,14 @@ export default function SerialDilution() {
       </div>
 
       {error && <Msg kind="error">{error}</Msg>}
+      {plan && <Series stock={v.stock} tubes={plan.tubes} transfer={plan.transfer} hot={hot} onHot={setHot} />}
       {plan && (
-        <div style={{ marginTop: 16, overflowX: 'auto' }}>
+        <div className="serial-out">
+          <div className="table-scroll">
           <table className="table">
             <thead><tr><th>Tube</th><th>Conc. <Units>{`(${s.stockUnit})`}</Units></th><th><Units>Diluent (µL)</Units></th><th><Units>Transfer (µL)</Units></th></tr></thead>
             <tbody>{plan.tubes.map((t) => (
-              <tr key={t.tube}>
+              <tr key={t.tube} className={hot === t.tube ? 'hot' : undefined} onPointerEnter={() => setHot(t.tube)} onPointerLeave={() => setHot(null)}>
                 <td>{t.tube}</td>
                 <td className="highlight">{fmt(t.conc)}</td>
                 <td>{fmtVol(plan.diluent)}</td>
@@ -62,6 +67,8 @@ export default function SerialDilution() {
               </tr>
             ))}</tbody>
           </table>
+          </div>
+          <div>
           <ol className="steps">
             <li>Put <strong>{fmtVol(plan.diluent)} µL</strong> diluent in {v.steps > 1 ? `each of ${v.steps} tubes` : 'the tube'}.</li>
             <li>
@@ -76,6 +83,7 @@ export default function SerialDilution() {
             <Msg kind="warn">The transfer volume is below {dec(MIN_PIPETTE_UL)} µL, where pipetting is inaccurate. Raise the final volume or lower the dilution factor.</Msg>
           )}
           <Toolbar><CopyButton text={text} /><ShareButton toolKey="serial" state={s} /><ClearButton onClick={reset} label="Reset" /></Toolbar>
+          </div>
         </div>
       )}
       {!plan && <Toolbar><ClearButton onClick={reset} label="Reset" /></Toolbar>}

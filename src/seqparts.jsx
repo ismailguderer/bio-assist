@@ -178,17 +178,20 @@ export function SeqBlock({ label, note, seq, width = 0, copy, stops = false, chi
   const parts = stops ? shown.split('*') : [shown]
   return (
     <div className="seq-block">
-      <div className="seq-label">{label}{note && <span className="seq-note"> {note}</span>}</div>
+      {/* the buttons share the label's line */}
+      <div className="seq-top">
+        <div className="seq-label">{label}{note && <span className="seq-note"> {note}</span>}</div>
+        <div className="seq-actions">
+          {children}
+          {copy !== null && <CopyButton text={copy ?? seq} label="Copy" />}
+        </div>
+      </div>
       <pre className="seq-box" tabIndex={0} aria-label={typeof label === 'string' ? label : undefined}>
         {parts.map((p, i) => (
           <span key={i}>{p}{i < parts.length - 1 && <span className="seq-stop">*</span>}</span>
         ))}
         {!seq && '—'}
       </pre>
-      <div className="seq-actions">
-        {copy !== null && <CopyButton text={copy ?? seq} label="Copy" />}
-        {children}
-      </div>
     </div>
   )
 }

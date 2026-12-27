@@ -1,4 +1,5 @@
 import { NumField, Msg, Result, Toolbar, ClearButton, ShareButton, usePersist, parseNum, fmt, fmtVol, MIN_PIPETTE_UL } from '../shared'
+import { Plasmid } from '../bench'
 import { dec } from '../decimal'
 import { NUCLEIC } from '../data'
 
@@ -41,6 +42,7 @@ export default function Ligation() {
       {!invalid && missing.length > 0 && <Msg>Fill in both lengths, the vector mass, and the ratio.</Msg>}
       {res && (
         <Result>
+          <Plasmid vector={v.vectorBp} insert={v.insertBp} />
           <div className="result-label">INSERT</div>
           <div className="result-value">{fmt(res.insertNg)} ng{res.insertUl !== null && ` = ${fmtVol(res.insertUl)} µL`}</div>
           <div className="result-sub">

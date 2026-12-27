@@ -16,7 +16,7 @@ const INITIAL = {
   radius: '', rpm: '', rcf: '', rotorName: '', rotors: [],
 }
 
-function MassMolar({ s, set }) {
+function MassMolar({ s, set, bar }) {
   const mw = parseNum(s.mw)
   const conc = readInputs(s, ['mass', 'molar'], 1)
   let res = null
@@ -31,7 +31,8 @@ function MassMolar({ s, set }) {
     }
   }
   return (
-    <>
+    <div className="split">
+      <div>
       <NumField label="Molecular Weight (g/mol)" value={s.mw} onChange={(v) => set({ mw: v })} />
       <NumField label="Mass Concentration" value={s.mass} onChange={(v) => set({ mass: v })}
         units={Object.keys(MASS_CONC)} unit={s.massUnit} onUnit={(u) => set({ massUnit: u })}
@@ -39,6 +40,8 @@ function MassMolar({ s, set }) {
       <NumField label="Molar Concentration" value={s.molar} onChange={(v) => set({ molar: v })}
         units={Object.keys(MOLAR)} unit={s.molarUnit} onUnit={(u) => set({ molarUnit: u })}
         placeholder={calcPlaceholder(res?.missing === 'molar', res?.value)} />
+      </div>
+      <div className="answer">
       {mw === null && <Msg>Enter the molecular weight first.</Msg>}
       {mw !== null && !(mw > 0) && <Msg kind="error">Molecular weight must be a number greater than zero.</Msg>}
       {mw > 0 && <SolveHint input={conc} need={1} total={2} />}
@@ -48,7 +51,9 @@ function MassMolar({ s, set }) {
           {res.others.length > 0 && <div className="result-sub">= {res.others.map((o) => `${fmt(o.value)} ${o.unit}`).join(' | ')}</div>}
         </Result>
       )}
-    </>
+      {bar}
+      </div>
+    </div>
   )
 }
 
@@ -57,7 +62,7 @@ const SIZE = {
   Protein: { unit: 'aa', mw: (n) => n * PROTEIN_DA_PER_AA, length: (mw) => mw / PROTEIN_DA_PER_AA },
 }
 
-function Size({ s, set }) {
+function Size({ s, set, bar }) {
   const m = SIZE[s.molecule]
   const size = readInputs(s, ['length', 'kda'], 1)
   let res = null
@@ -68,12 +73,15 @@ function Size({ s, set }) {
   }
   const tooSmall = res?.missing === 'length' && res.length < 1
   return (
-    <>
+    <div className="split">
+      <div>
       <SegField label="Molecule" value={s.molecule} options={Object.keys(SIZE)} onChange={(v) => set({ molecule: v })} />
       <NumField label={`Length (${m.unit})`} value={s.length} onChange={(v) => set({ length: v })}
         placeholder={calcPlaceholder(res?.missing === 'length', res?.length)} />
       <NumField label="Molecular Weight (kDa)" value={s.kda} onChange={(v) => set({ kda: v })}
         placeholder={calcPlaceholder(res?.missing === 'kda', res?.kda)} />
+      </div>
+      <div className="answer">
       <SolveHint input={size} need={1} total={2} />
       {tooSmall && <Msg kind="error">That molecular weight is smaller than one {m.unit}.</Msg>}
       {res && !tooSmall && (
@@ -84,11 +92,13 @@ function Size({ s, set }) {
           </div>
         </Result>
       )}
-    </>
+      {bar}
+      </div>
+    </div>
   )
 }
 
-function Cells({ s, set }) {
+function Cells({ s, set, bar }) {
   const cells = readInputs(s, ['od', 'cells'], 1)
   let res = null
   if (cells.status === 'solve') {
@@ -97,11 +107,14 @@ function Cells({ s, set }) {
       : { missing: 'od', cells: cells.values.cells, od: cells.values.cells / CELLS_PER_OD }
   }
   return (
-    <>
+    <div className="split">
+      <div>
       <NumField label="OD₆₀₀" value={s.od} onChange={(v) => set({ od: v })}
         placeholder={calcPlaceholder(res?.missing === 'od', res?.od)} />
       <NumField label="Cells/mL" value={s.cells} onChange={(v) => set({ cells: v })}
         placeholder={calcPlaceholder(res?.missing === 'cells', res?.cells)} />
+      </div>
+      <div className="answer">
       <SolveHint input={cells} need={1} total={2} />
       {res && (
         <Result>
@@ -112,11 +125,13 @@ function Cells({ s, set }) {
       {res && res.od > OD_LINEAR_MAX && (
         <Msg kind="warn">Above OD {OD_LINEAR_MAX}, readings are no longer linear. Dilute the culture, measure again, and multiply by the dilution.</Msg>
       )}
-    </>
+      {bar}
+      </div>
+    </div>
   )
 }
 
-function Speed({ s, set }) {
+function Speed({ s, set, bar }) {
   const speed = readInputs(s, ['radius', 'rpm', 'rcf'], 2)
   let res = null
   if (speed.status === 'solve') {
@@ -135,7 +150,8 @@ function Speed({ s, set }) {
   const formatRadius = (x) => fmt(x, 3)
 
   return (
-    <>
+    <div className="split">
+      <div>
       <NumField label="Rotor Radius (cm)" value={s.radius} onChange={(v) => set({ radius: v })}
         placeholder={calcPlaceholder(res?.missing === 'radius', res?.radius, formatRadius)}
         hint="Use the maximum radius (rmax) from the rotor manual or the rotor itself." />
@@ -160,6 +176,8 @@ function Speed({ s, set }) {
         placeholder={calcPlaceholder(res?.missing === 'rpm', res?.rpm, fmtInt)} />
       <NumField label="RCF (×g)" value={s.rcf} onChange={(v) => set({ rcf: v })}
         placeholder={calcPlaceholder(res?.missing === 'rcf', res?.rcf, fmtInt)} />
+      </div>
+      <div className="answer">
       <SolveHint input={speed} need={2} total={3} />
       {res && (
         <Result>
@@ -170,7 +188,9 @@ function Speed({ s, set }) {
           <div className="result-note">RCF = 1.118 × 10⁻⁵ × r × RPM²</div>
         </Result>
       )}
-    </>
+      {bar}
+      </div>
+    </div>
   )
 }
 
@@ -188,11 +208,10 @@ export default function UnitConverter() {
   const { Panel, keys } = MODES[s.mode] ?? MODES.conc
   const clear = () => set(Object.fromEntries(keys.map((k) => [k, ''])))
   return (
-    <div>
+    <div className="unit-col wide">
       <SegField label="Conversion" value={s.mode} onChange={(mode) => set({ mode })}
         options={Object.entries(MODES).map(([value, m]) => ({ value, label: m.label }))} />
-      <Panel s={s} set={set} />
-      <Toolbar><ShareButton toolKey="units" state={s} /><ClearButton onClick={clear} /></Toolbar>
+      <Panel s={s} set={set} bar={<Toolbar><ShareButton toolKey="units" state={s} /><ClearButton onClick={clear} /></Toolbar>} />
     </div>
   )
 }

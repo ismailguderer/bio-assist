@@ -1,5 +1,6 @@
 import { NumField, SegField, Msg, Result, Toolbar, ClearButton, ShareButton, usePersist, parseNum, fmt } from '../shared'
 import { dec } from '../decimal'
+import { Ratio } from '../ratios'
 
 const FACTORS = { dsDNA: 50, RNA: 40, ssDNA: 33 } // ng/µL per A260 unit at 1 cm
 const INITIAL = { molecule: 'Custom', factor: '', a260: '', dilution: '1', path: '1', a280: '', a230: '', elution: '' }
@@ -47,9 +48,12 @@ export default function A260() {
   // under Custom, a standard factor says which molecule it is
   const kind = s.molecule === 'Custom' ? Object.keys(FACTORS).find((k) => FACTORS[k] === factor) : s.molecule
   const notes = res ? purity(kind, res.r280, res.r230) : []
+  // the limits purity() warns at
+  const target = kind === 'RNA' ? 2.0 : 1.8
 
   return (
-    <div>
+    <div className="split pairs">
+      <div>
       <SegField label="Molecule" value={s.molecule} options={['Custom', ...Object.keys(FACTORS)]} onChange={(molecule) => set({ molecule })} />
       {s.molecule === 'Custom' && <NumField label="Factor (ng/µL per A260)" value={s.factor} onChange={(v) => set({ factor: v })}
         presets={[50, 40, 33]} hint="50 dsDNA, 40 RNA, 33 ssDNA; for oligos, the factor from the synthesis report." />}
@@ -61,7 +65,9 @@ export default function A260() {
         <NumField label="Path Length (cm)" value={s.path} onChange={(v) => set({ path: v })} hint="NanoDrop values are already normalized to 1 cm." />
         <NumField label="Elution Volume (µL)" value={s.elution} onChange={(v) => set({ elution: v })} hint="Optional; gives the total yield." />
       </div>
+      </div>
 
+      <div className="answer">
       {factor === null && <Msg>Enter the conversion factor, or pick dsDNA, RNA, or ssDNA.</Msg>}
       {factor !== null && a260 === null && <Msg>Enter the A260 reading.</Msg>}
       {error && <Msg kind="error">{error}</Msg>}
@@ -70,14 +76,21 @@ export default function A260() {
           <div className="result-label">CONCENTRATION</div>
           <div className="result-value">{fmt(res.conc)} ng/µL</div>
           <div className="result-sub">
-            {[res.r280 !== null && `260/280 ${fmt(res.r280, 3)}`, res.r230 !== null && `260/230 ${fmt(res.r230, 3)}`, res.yieldUg !== null && `yield ${fmt(res.yieldUg)} µg`].filter(Boolean).join(' · ')}
+            {[res.r280 !== null && `260/280 ${fmt(res.r280, 3)}`, res.r230 !== null && `260/230 ${fmt(res.r230, 3)}`, res.yieldUg !== null && `yield ${fmt(res.yieldUg)}\u00a0µg`].filter(Boolean).join(' · ')}
           </div>
           <div className="result-note">A260 × {fmt(factor)} × dilution ÷ path length</div>
+          {(res.r280 !== null || res.r230 !== null) && (
+            <div className="ratios">
+              {res.r280 !== null && <Ratio name="260/280" value={res.r280} ok={kind ? [target - 0.1, target + 0.2] : null} />}
+              {res.r230 !== null && <Ratio name="260/230" value={res.r230} ok={[1.8, null]} />}
+            </div>
+          )}
         </Result>
       )}
       {res && a260 < LOW_SIGNAL && <Msg kind="warn">Readings below A260 {LOW_SIGNAL} are unreliable; use less dilution or a more concentrated sample.</Msg>}
       {notes.map((n) => <Msg key={n} kind="warn">{n}</Msg>)}
       <Toolbar><ShareButton toolKey="a260" state={s} /><ClearButton onClick={reset} /></Toolbar>
+      </div>
     </div>
   )
 }
