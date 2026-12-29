@@ -1340,8 +1340,7 @@
 }
 @media screen and (min-width: 72rem) {
   .ba .ddcq-beside { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); column-gap: 20px; align-items: center; }
-.ba .ddcq-result .ddcq-values { padding-block: 0.25rem; background: color-mix(in srgb, var(--accent) 7%, transparent); border-left: 3px solid var(--accent); }
-  .ba .ddcq-beside .ddcq-values { padding-inline: 16px; }
+  .ba .ddcq-result .ddcq-values { padding: 0.25rem 16px; background: color-mix(in srgb, var(--accent) 7%, transparent); border-left: 3px solid var(--accent); }
   .ba .ddcq-beside .table :is(th, td) { padding-inline: 5px; }
   .ba .ddcq-beside .table :is(th, td):first-child { padding-left: 0; }
   .ba .ddcq-beside .table :is(th, td):last-child { padding-right: 0; }
