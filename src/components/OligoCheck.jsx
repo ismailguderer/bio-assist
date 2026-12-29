@@ -75,6 +75,7 @@ function Oligo({ title, a }) {
       : c.label === 'Self-dimer stretch' ? <Dimer a={a.seq} b={a.seq} /> : null)
   return (
     <div className="seq-rec">
+      <div>
       <h3 className="ba-sub">{title}</h3>
       {a.bad.length > 0 && <Msg kind="warn">Tm and mass need A, C, G and T only. This primer also has: {a.bad.join(' ')}.</Msg>}
       {!a.long && <Msg kind="warn">Tm needs at least {MIN_TM_LENGTH} bases.</Msg>}
@@ -104,6 +105,7 @@ function Oligo({ title, a }) {
           })}
         </tbody>
       </table>
+      </div>
       <SeqBlock label="Reverse complement" note="(5′→3′)" seq={reverseComplement(a.seq)} />
     </div>
   )
@@ -119,9 +121,10 @@ export default function OligoCheck() {
   const mgOk = mg === null || (!Number.isNaN(mg) && mg >= 0)
   const dntpOk = dntp === null || (!Number.isNaN(dntp) && dntp >= 0)
   const fwd = clean(s.fwd), rev = clean(s.rev)
+  const saltOk = naOk && mgOk && dntpOk
   // hairpin and dimer scans grow with the square of the length; an oligo is short anyway
-  const A = fwd && fwd.length <= MAX_OLIGO ? analyse(fwd, naOk ? na : 0, concOk ? conc : 0, mgOk ? mg ?? 0 : 0, dntpOk ? dntp ?? 0 : 0, s.binds) : null
-  const B = rev && rev.length <= MAX_OLIGO ? analyse(rev, naOk ? na : 0, concOk ? conc : 0, mgOk ? mg ?? 0 : 0, dntpOk ? dntp ?? 0 : 0, s.binds) : null
+  const A = fwd && fwd.length <= MAX_OLIGO ? analyse(fwd, saltOk ? na : 0, concOk ? conc : 0, mg ?? 0, dntp ?? 0, s.binds) : null
+  const B = rev && rev.length <= MAX_OLIGO ? analyse(rev, saltOk ? na : 0, concOk ? conc : 0, mg ?? 0, dntp ?? 0, s.binds) : null
   const pair = A && B ? { dTm: A.tm !== null && B.tm !== null ? Math.abs(A.tm - B.tm) : null, cross: longestComplementary(fwd, rev) } : null
 
   return (
@@ -139,7 +142,8 @@ export default function OligoCheck() {
       {(!mgOk || !dntpOk) && <Msg kind="error">Magnesium and dNTPs must be numbers, zero or more.</Msg>}
       {fwd.length > MAX_OLIGO && <Msg kind="error">The primer has {fwd.length} bases. Oligo Check handles up to {MAX_OLIGO}; use Sequence Tools for longer sequences.</Msg>}
       {rev.length > MAX_OLIGO && <Msg kind="error">The second primer has {rev.length} bases. Oligo Check handles up to {MAX_OLIGO}.</Msg>}
-      {!fwd && !rev && naOk && concOk && <Msg>Paste a primer to get its melting temperature, GC content and a list of things to check.</Msg>}
+      {/u/i.test(s.fwd + s.rev) && <Msg kind="warn">U is read as T. Tm and mass are for DNA.</Msg>}
+      {!fwd && !rev && naOk && concOk && <Msg example>Paste a primer to get its melting temperature, GC content and a list of things to check.</Msg>}
 
       {(A || B) && (
         <div className={A && B ? 'oligos two' : 'oligos'}>
@@ -175,7 +179,7 @@ export default function OligoCheck() {
           <div className="field-hint"><strong>Melting temperature.</strong> Nearest-neighbour Tm uses the <Doi doi="10.1073/pnas.95.4.1460">SantaLucia 1998</Doi> parameters, the sodium correction of <Doi doi="10.1021/bi034621r">Owczarzy et al. 2004</Doi>, and, where Mg²⁺ outweighs the monovalent salt, the Mg²⁺ correction of <Doi doi="10.1021/bi702363u">Owczarzy et al. 2008</Doi> (dNTPs bind Mg²⁺ one to one). A long template assumes the primer far exceeds its target (PCR, sequencing); for a complementary oligo, enter the concentration of each strand.</div>
           <div className="field-hint"><strong>Basic estimate.</strong> 2 °C per A or T plus 4 °C per G or C below 14 bases (Thein &amp; Wallace 1986), and from 14 bases a GC-content formula; both assume about 50 mM sodium and do not adjust for salt.</div>
           <div className="field-hint"><strong>Hairpins and dimers.</strong> The checks count the longest run of Watson–Crick pairs (4 bp or more for a hairpin stem, 5 bp or more for a dimer), not a free-energy value.</div>
-          <div className="field-hint"><strong>Primer-BLAST.</strong> Opens in a new tab with your primers filled in, <span className="hint-warn">which sends them to NCBI</span>. Pick the organism and database there.</div>
+          <div className="field-hint screen-only"><strong>Primer-BLAST.</strong> Opens in a new tab with your primers filled in, <span className="hint-warn">which sends them to NCBI</span>. Pick the organism and database there.</div>
         </>
       )}
       <Toolbar>

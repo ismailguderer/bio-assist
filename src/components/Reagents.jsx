@@ -55,6 +55,7 @@ export default function Reagents() {
         </Result>
       )}
 
+      <div className={target === null || volume === null ? 'second unfilled' : 'second'}>
       <h3 className="ba-sub">Dilute</h3>
       <div className="grid-2">
         <NumField label="Target Concentration" value={s.target} onChange={(v) => set({ target: v })}
@@ -62,15 +63,21 @@ export default function Reagents() {
         <NumField label="Final Volume" value={s.volume} onChange={(v) => set({ volume: v })}
           units={Object.keys(VOLUME)} unit={s.volumeUnit} onUnit={(volumeUnit) => set({ volumeUnit })} />
       </div>
-      {stockM && (target === null || volume === null) && <Msg>Enter a target concentration and final volume to get the dilution.</Msg>}
+      {stockM && (target === null || volume === null) && <Msg example>Enter a target concentration and final volume to get the dilution.</Msg>}
+      {[target, volume].some((x) => x !== null && !(x > 0)) && <Msg kind="error">Target concentration and final volume must be numbers greater than zero.</Msg>}
       {make?.error && <Msg kind="error">The target is at or above the stock concentration.</Msg>}
       {make && !make.error && (
         <Result>
-          <div className="result-value" style={{ fontSize: 18 }}>{fmtMl(make.concMl)} reagent, made up to {fmtMl(make.volMl)}</div>
+          <div className="result-label">DILUTION</div>
+          <dl className="result-rows">
+            <div><dt>Reagent</dt><dd className="result-value">{fmtMl(make.concMl)}</dd></div>
+            <div><dt>Make up to</dt><dd>{fmtMl(make.volMl)}</dd></div>
+          </dl>
           <div className="result-sub">Add the reagent to most of the water, then top up with water to the final volume.</div>
         </Result>
       )}
       {make && !make.error && acid && <Msg kind="warn">Add acid to water, never water to acid. Work in a fume hood.</Msg>}
+      </div>
       <Toolbar><ShareButton toolKey="reagents" state={s} /><ClearButton onClick={reset} label="Reset" /></Toolbar>
     </div>
   )

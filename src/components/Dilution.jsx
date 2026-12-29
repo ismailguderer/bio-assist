@@ -77,7 +77,7 @@ export default function Dilution() {
             <div className="result-label">{LABEL[r.missing].toUpperCase()}</div>
             <div className="result-value">{fmt(r.value)} {r.unit}</div>
             <div className="result-sub">
-              Add {fmt(r.v1)} {s.v1Unit} stock to {fmt(r.diluent)} {s.v2Unit} diluent (dilution 1:{fmt(r.ratio)})
+              Add {fmt(r.v1)} {s.v1Unit} stock to {fmt(r.diluent)} {s.v2Unit} diluent{' '}<br />(dilution 1:{fmt(r.ratio)})
             </div>
             <div className="result-note">C₁V₁ = C₂V₂</div>
           </Result>

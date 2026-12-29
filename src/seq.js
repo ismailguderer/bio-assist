@@ -579,15 +579,15 @@ const HYDRO = { // Kyte-Doolittle
   P: -1.6, S: -0.8, T: -0.7, W: -0.9, Y: -1.3, V: 4.2,
 }
 
-/** Rewrites H2N-, -NH2 and -COOH as H-, -amide and -OH, outside header lines. */
+/** Rewrites H2N-, -NH2 and -COOH as amino-, -amide and -OH, outside header lines. */
 export function markTermini(text) {
   return String(text ?? '').split('\n').map((line) => (/^\s*[>@]/.test(line) ? line : line
-    .replace(/^(\s*)(?:H2N|H₂N|NH2|NH₂)-/i, '$1H-')
+    .replace(/^(\s*)(?:H2N|H₂N|NH2|NH₂)-/i, '$1amino-')
     .replace(/-(?:CO)?NH[2₂](\s*)$/i, '-amide$1')
     .replace(/-COOH(\s*)$/i, '-OH$1'))).join('\n')
 }
 
-/** Splits end groups (H-, Ac-, -OH, -amide) off a sequence; `acetyl` and `amide` are undefined when not written. */
+/** Splits end groups (H-, amino-, Ac-, -OH, -amide) off a sequence; `acetyl` and `amide` are undefined when not written. */
 export function readTermini(seq) {
   let out = seq, acetyl, amide
   const tail = out.match(/-(amide|OH)$/i)
@@ -599,9 +599,9 @@ export function readTermini(seq) {
   if (/^Ac-/.test(out) || (tail && /^ac-/i.test(out))) {
     acetyl = true
     out = out.slice(3)
-  } else if (tail && /^H-/.test(out)) {
+  } else if (/^amino-/.test(out) || (tail && /^H-/.test(out))) {
     acetyl = false
-    out = out.slice(2)
+    out = out.slice(out.indexOf('-') + 1)
   }
   return { seq: out, acetyl, amide }
 }
@@ -638,6 +638,8 @@ export function setTermini(text, { acetyl, amide }) {
     const first = r.at[0], last = r.at.at(-1)
     if (r.acetyl !== undefined) lines[first] = lines[first].replace(/^([\s\d]*)(?:Ac|H|H2N|H₂N|NH2|NH₂)-/i, '$1')
     if (r.amide !== undefined) lines[last] = lines[last].replace(/-(?:amide|OH|COOH|(?:CO)?NH[2₂])(\s*)$/i, '$1')
+    // a first residue written H- or AC- would read as an end group once the other end has one
+    if ((amide ?? r.amide) && !(acetyl ?? r.acetyl)) lines[first] = lines[first].replace(/^([\s\d]*)(H|AC)-/i, '$1$2')
     if (acetyl ?? r.acetyl) lines[first] = lines[first].replace(/^([\s\d]*)/, '$1Ac-')
     if (amide ?? r.amide) lines[last] = `${lines[last].trimEnd()}-NH2`
   }
@@ -677,17 +679,18 @@ export function netCharge(counts, ph, ends = {}) {
     - cterm - neg(PK.D, counts.D) - neg(PK.E, counts.E) - neg(PK.C, counts.C) - neg(PK.Y, counts.Y) - last
 }
 
-/** 'positive' or 'negative' when the chain has no group with that charge, else null. */
+/** 'positive' or 'negative' when the chain has no group with that charge, 'both' when it has none at all, else null. */
 export function missingCharge(counts, ends = {}) {
-  if (ends.acetyl && !(counts.K + counts.R + counts.H)) return 'positive'
-  if (ends.amide && !(counts.D + counts.E + counts.C + counts.Y)) return 'negative'
-  return null
+  const positive = ends.acetyl && !(counts.K + counts.R + counts.H)
+  const negative = ends.amide && !(counts.D + counts.E + counts.C + counts.Y)
+  return positive && negative ? 'both' : positive ? 'positive' : negative ? 'negative' : null
 }
 
-/** Isoelectric point by bisection on the net charge, or null when the net charge never changes sign. */
+/** Isoelectric point by bisection on the net charge, or null when the net charge does not change sign from pH 0 to 14. */
 export function isoelectricPoint(counts, ends) {
   if (missingCharge(counts, ends)) return null
   let lo = 0, hi = 14
+  if (netCharge(counts, lo, ends) < 0 || netCharge(counts, hi, ends) > 0) return null
   for (let i = 0; i < 60; i++) {
     const mid = (lo + hi) / 2
     if (netCharge(counts, mid, ends) > 0) lo = mid; else hi = mid
@@ -754,7 +757,7 @@ export function toThreeLetter(seq, sep = '-') {
  * plus `error` when the letters cannot form whole three-letter codes at all.
  */
 export function fromThreeLetter(text) {
-  const s = text.replace(/[\s\-,.]/g, '')
+  const s = text.replace(/\*/g, 'Ter').replace(/[\s\-,.]/g, '')
   if (s.length % 3) return { seq: '', bad: [], error: `${s.length} letters is not a whole number of three-letter codes.` }
   if (!s) return { seq: '', bad: [] }
   let seq = ''
@@ -765,6 +768,51 @@ export function fromThreeLetter(text) {
     else bad.push(s.slice(i, i + 3))
   }
   return { seq, bad: [...new Set(bad)] }
+}
+
+/** True for text made only of codes such as Met-Ala-Lys, at least two of them. */
+export function looksThreeLetter(text) {
+  return /^(?:[A-Z][a-z]{2}[\s,.*-]*){2,}$/.test(text) && !fromThreeLetter(text).bad.length
+}
+
+/** One protein as typed -> its residues, what could not be read, and its end groups (`used`: written ones override `mods`). */
+export function readProtein(text, three, mods) {
+  const ends = readTermini(text)
+  const parsed = three ? fromThreeLetter(ends.seq) : { seq: ends.seq.toUpperCase().replace(/[-*.]/g, ''), bad: [] }
+  return {
+    ...parsed, typed: ends.seq,
+    used: { acetyl: ends.acetyl ?? mods.acetyl, amide: ends.amide ?? mods.amide },
+    written: ends.acetyl !== undefined || ends.amide !== undefined,
+  }
+}
+
+/** A short number for a sequence, to tell proteins apart. */
+const hash = (text) => [...text].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0, 0)
+
+/** A key for each protein: name, sequence and end groups, numbered when they repeat. */
+function proteinKeys(rows) {
+  const seen = new Map()
+  return rows.map((r) => {
+    const key = [r.name, r.seq.length, hash(r.seq), r.used.acetyl ? 'Ac' : '', r.used.amide ? 'NH2' : ''].join('|')
+    const n = seen.get(key) ?? 0
+    seen.set(key, n + 1)
+    return `${key}|${n}`
+  })
+}
+
+/** The saved A280 reading of each protein, or ''. A bare value (older saves) belongs to the first one. */
+export function readReadings(saved, rows) {
+  if (!saved.startsWith('{')) return rows.map((r, i) => (i === 0 && !saved.includes('=') ? saved : ''))
+  let byKey = {}
+  try { byKey = JSON.parse(saved) } catch {}
+  return proteinKeys(rows).map((k) => (typeof byKey[k] === 'string' ? byKey[k] : ''))
+}
+
+/** Readings as saved text, '' when there are none. */
+export function writeReadings(rows, readings) {
+  const keys = proteinKeys(rows)
+  const given = keys.map((k, i) => [k, readings[i]]).filter(([, v]) => v)
+  return given.length ? JSON.stringify(Object.fromEntries(given)) : ''
 }
 
 // ── Oligos ───────────────────────────────────────────────────────────────────
@@ -784,9 +832,8 @@ const MG_PARAMS = { a: 3.92e-5, b: -9.11e-6, c: 6.26e-5, d: 1.42e-5, e: -4.82e-4
 /** Association constant of Mg²⁺ with dNTPs: 3·10⁴ M⁻¹, which is 30 per mM because freeMagnesium works in mM. */
 const MG_DNTP_KA = 30
 
-/** Free Mg²⁺ (mM): total minus dNTPs, or from the binding equilibrium once dNTPs reach 80% of the Mg²⁺. */
+/** Free Mg²⁺ (mM) from its binding equilibrium with the dNTPs. */
 export function freeMagnesium(mg, dntp) {
-  if (dntp < 0.8 * mg) return mg - dntp
   const b = MG_DNTP_KA * (dntp - mg) + 1
   return (-b + Math.sqrt(b * b + 4 * MG_DNTP_KA * mg)) / (2 * MG_DNTP_KA)
 }
@@ -847,11 +894,11 @@ export function oligoMass(seq) {
   return m - 61.9646 // residues carry one phosphate each; a 5'-OH, 3'-OH oligo has one fewer: + H2O (18.0153) - HPO3 (79.9799)
 }
 
-/** Longest run of one base. */
+/** Longest run of one base; an ambiguity code is no known base, so it ends a run. */
 export function longestRun(seq) {
   let best = 0, run = 0, prev = ''
   for (const c of seq.toUpperCase()) {
-    run = c === prev ? run + 1 : 1
+    run = !'ACGTU'.includes(c) ? 0 : c === prev ? run + 1 : 1
     prev = c
     if (run > best) best = run
   }

@@ -9,6 +9,7 @@ export default function AgaroseGel() {
   const volume = parseNum(s.volume)
   const stain = parseNum(s.stain)
   const ok = pct > 0 && volume > 0
+  const stainOk = stain === null || stain > 0
   // % w/v = g per 100 mL
   const grams = ok ? (pct * volume) / 100 : null
   const stainUl = ok && stain > 0 ? (volume * 1000) / stain : null
@@ -27,11 +28,12 @@ export default function AgaroseGel() {
       <NumField label="Volume (mL)" value={s.volume} onChange={(v) => set({ volume: v })} presets={[30, 50, 100]} presetSuffix=" mL" />
       <SegField label="Buffer" value={s.buffer} options={['TAE', 'TBE']} onChange={(buffer) => set({ buffer })} />
       <NumField label="Stain Stock (×, optional)" value={s.stain} onChange={(v) => set({ stain: v })} presets={[10000, 1000]} presetSuffix="×"
-        hint="e.g. SYBR Safe or GelRed at 10,000×." />
+        hint="e.g. SYBR Safe or GelRed at 10000×." />
       </div>
 
       <div className="answer">
       {!ok && <Msg kind={s.pct === '' || s.volume === '' ? 'hint' : 'error'}>Enter a gel percentage and volume greater than zero.</Msg>}
+      {!stainOk && <Msg kind="error">Stain stock must be a number greater than zero, or left empty.</Msg>}
       {ok && pct > 4 && <Msg kind="warn">Above 4%, agarose rarely dissolves well; check the percentage.</Msg>}
       {ok && (
         <Result>
@@ -41,7 +43,7 @@ export default function AgaroseGel() {
           <div className="result-note">Heat until fully dissolved; cool to about 55 °C before adding stain and pouring.</div>
         </Result>
       )}
-      <Toolbar>{ok && <CopyButton text={text} label="Copy Recipe" />}<ShareButton toolKey="agarose" state={s} /><ClearButton onClick={reset} label="Reset" /></Toolbar>
+      <Toolbar>{ok && stainOk && <CopyButton text={text} label="Copy Recipe" />}<ShareButton toolKey="agarose" state={s} /><ClearButton onClick={reset} label="Reset" /></Toolbar>
       </div>
     </div>
   )

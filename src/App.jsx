@@ -56,7 +56,7 @@ function Home() {
         <label className="field-label" htmlFor="tool-search">Find a Tool</label>
         <input id="tool-search" ref={search} className="input" type="search" placeholder="e.g. primer, gel, qPCR  (press / to search)"
           value={query} onChange={(e) => setQuery(e.target.value)}
-          onKeyDown={(e) => { if (e.key === 'Enter' && found[0]) window.location.hash = found[0].id }} />
+          onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing && query.trim() && found[0]) window.location.hash = found[0].id }} />
       </div>
       {GROUPS.map((g) => {
         const tools = found.filter((t) => t.group === g)

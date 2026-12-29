@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react'
 import { TextAreaField, SegField, SelectField, NumField, Msg, Ref, Toolbar, ClearButton, ShareButton, CopyButton, usePersist, parseNum, fmtInt } from '../shared'
-import { detectType, looksNucleic, markTermini, readTermini, invalidChars, sixFrames, findOrfs, backTranslate, CODE_TABLES, codeTable, parseCustomCode, formatCode, frameRisks } from '../seq'
-import { Plot, OrfMap } from '../charts'
+import { detectType, looksNucleic, looksThreeLetter, fromThreeLetter, markTermini, readTermini, invalidChars, sixFrames, findOrfs, backTranslate, CODE_TABLES, codeTable, parseCustomCode, formatCode, frameRisks } from '../seq'
+import { OrfFigure } from '../orffigure'
 import { Codons } from '../strands'
-import { useRecords, RecordNotices, RecordHead, ReadInfo, QualityPlot, OPEN_PLOTS, SeqBlock, OpenIn, fasta } from '../seqparts'
+import { useRecords, useOpenEntry, Entry, RecordNotices, ReadInfo, QualityPlot, SeqBlock, OpenIn, fasta } from '../seqparts'
 
 const INITIAL = { text: '', mode: 'translate', type: 'auto', gaps: 'n', minQ: '', phred: 'auto', table: '1', custom: '', frames: '1', stop: 'show', minAa: '30', start: 'atg', width: '60' }
 const CHOICES = {
@@ -19,12 +19,15 @@ const CHOICES = {
 }
 const ORF_ROWS = 100
 
-function Orfs({ seq, table, minAa, start, keep, total, unknown, open, readOut }) {
+/** Residues to back-translate; * stays, as a stop gets TRR. */
+const residues = (seq) => (looksThreeLetter(seq) ? fromThreeLetter(seq).seq : seq.replace(/[-.]/g, ''))
+
+function Orfs({ seq, table, minAa, start, keep, total, unknown, name }) {
   const orfs = useMemo(() => findOrfs(seq, table, { minAa, start }), [seq, table, minAa, start])
   const hot = useState(null)
   // undefined: nothing chosen yet, so the longest ORF is read out; null: closed by the user
   const [choice, setChoice] = useState(undefined)
-  const picked = choice === null ? null : orfs.includes(choice) ? choice : readOut ? orfs[0] : null
+  const picked = choice === null ? null : orfs.includes(choice) ? choice : orfs[0]
   const pick = (o) => setChoice(o === picked ? null : o)
   if (!orfs.length) return <Msg>No open reading frames of {minAa} amino acids or more{start === 'atg' ? ' that start with ATG' : ''}. Try a lower minimum or another start rule.</Msg>
   const shown = orfs.slice(0, ORF_ROWS)
@@ -32,9 +35,7 @@ function Orfs({ seq, table, minAa, start, keep, total, unknown, open, readOut })
   const at = (p) => (keep ? keep[p - 1] + 1 : p)
   return (
     <div>
-      <Plot title="ORF map" defaultOpen={open}>
-        <OrfMap label={`Map of ${shown.length} open reading frames in six frames`} total={total} orfs={shown} at={at} unknown={unknown} picked={picked} onPick={pick} shared={hot} />
-      </Plot>
+      <OrfFigure label={`Map of ${shown.length} open reading frames in six frames`} total={total} orfs={shown} at={at} unknown={unknown} picked={picked} onPick={pick} shared={hot} name={name} />
       {picked && <Codons orf={picked} seq={seq} at={at} hasStart={start !== 'any'} />}
       <div className="table-scroll">
       <table className="table orf-table">
@@ -85,24 +86,32 @@ export default function Translate() {
   )
   const cut = (p) => (s.stop === 'cut' ? p.split('*')[0] : p)
   const translatable = tooLong || back ? [] : records.map((r, idx) => ({ r, idx })).filter(({ r }) => nucleic(r))
-  /** FASTA of one frame for every record that was translated. Built on click, not on every render. */
-  const copyAll = (frame) => () => fasta(
-    translatable.map(({ r, idx }) => ({ name: r.name || `Sequence ${idx + 1}`, seq: cut(allFrames[idx].find((y) => y.frame === frame).protein) })),
-    width, `(frame ${frame})`,
+  const wanted = s.frames === '1' ? ['+1'] : s.frames === '3' ? ['+1', '+2', '+3'] : ['+1', '+2', '+3', '-1', '-2', '-3']
+  const framesOf = (i) => allFrames[i].filter((f) => wanted.includes(f.frame)).map((f) => ({ ...f, protein: cut(f.protein) }))
+  /** FASTA of every shown frame of every translated record, the frame named in each header. Built on click. */
+  const copyAll = () => fasta(
+    translatable.flatMap(({ r, idx }) => framesOf(idx).map((f) => ({ name: `${r.name || `Sequence ${idx + 1}`} (frame ${f.frame})`, seq: f.protein }))),
+    width,
   )
+  const entryOf = useOpenEntry(records.length)
+  const reversed = back && !tooLong ? records.map((r, idx) => ({ r, idx })).filter(({ r }) => r.seq) : []
+  const copyBack = () => fasta(reversed.map(({ r, idx }) => ({
+    name: `${r.name || `Sequence ${idx + 1}`} (back-translation)`, seq: backTranslate(residues(readTermini(r.seq).seq), t).dna,
+  })), width)
 
   return (
     <div>
       <SegField label="Direction" value={s.mode} options={[{ value: 'translate', label: 'DNA → Protein' }, { value: 'back', label: 'Protein → DNA' }]} onChange={(v) => set({ mode: v })} />
       <TextAreaField
-        label={back ? 'Protein sequence' : 'DNA or RNA sequence'}
+        label={back ? 'Protein Sequence' : 'DNA or RNA Sequence'}
+        files
         value={s.text}
         onChange={(v) => set({ text: v })}
         placeholder={back ? 'MSELAMKLVV' : 'ATGAGTGAACTAGCTATGAAA\nor FASTA (>name) or FASTQ (@name, bases, +, qualities)'}
         hint="One or many sequences as FASTQ, FASTA or bare text. FASTQ headers and qualities appear in a summary."
       />
       <SelectField
-        label="Genetic code"
+        label="Genetic Code"
         value={s.table}
         onChange={(v) => set({ table: v })}
         options={[...CODE_TABLES.map((c) => ({ value: c.id, label: `NCBI table ${c.id}: ${c.name}` })), { value: 'custom', label: 'Custom…' }]}
@@ -154,60 +163,64 @@ export default function Translate() {
       {!back && (
         <>
         <SegField label="Frames" value={s.frames} options={[{ value: '1', label: '+1' }, { value: '3', label: '+1 to +3' }, { value: '6', label: 'All 6' }]} onChange={(v) => set({ frames: v })} />
-        <SegField label="Stop codons" value={s.stop} options={[{ value: 'show', label: 'Show *' }, { value: 'cut', label: 'Cut at first' }]} onChange={(v) => set({ stop: v })} />
+        <SegField label="Stop Codons" value={s.stop} options={[{ value: 'show', label: 'Show *' }, { value: 'cut', label: 'Cut at first' }]} onChange={(v) => set({ stop: v })} />
         </>
       )}
-      <SegField label="Line width" value={s.width} options={[{ value: '0', label: 'One line' }, { value: '60', label: '60' }, { value: '80', label: '80' }]} onChange={(v) => set({ width: v })} />
+      <SegField label="Line Width" value={s.width} options={[{ value: '0', label: 'One line' }, { value: '60', label: '60' }, { value: '80', label: '80' }]} onChange={(v) => set({ width: v })} />
       </div>
       </div>
 
-      {records.length === 0 && !tooLong && <Msg>{back ? 'Paste a protein to get an ambiguous-code DNA that encodes it.' : 'Paste DNA or RNA to translate it and list its open reading frames.'}</Msg>}
+      {records.length === 0 && !tooLong && <Msg example>{back ? 'Paste a protein to get an ambiguous-code DNA that encodes it.' : 'Paste DNA or RNA to translate it and list its open reading frames.'}</Msg>}
       <RecordNotices hidden={hidden} tooLong={tooLong} />
 
       {blocked && records.length > 0 && <Msg kind="warn">Fix the custom code above to see results.</Msg>}
+      {!blocked && translatable.length > 1 && (
+        <Toolbar><CopyButton label="Copy All as FASTA" text={copyAll} /></Toolbar>
+      )}
+      {!blocked && reversed.length > 1 && (
+        <Toolbar><CopyButton label="Copy All as FASTA" text={copyBack} /></Toolbar>
+      )}
       {!tooLong && !blocked && records.map((r, i) => {
+        const entry = { ...entryOf(i), name: r.name }
         if (!r.seq) {
           return (
-            <div key={i} className="seq-rec">
-              <RecordHead index={i} name={r.name} />
+            <Entry key={i} {...entry}>
               <Msg>This entry has a name but no sequence.</Msg>
-            </div>
+            </Entry>
           )
         }
         const type = typeOf(r)
         if (!back && type === 'protein') {
           return (
-            <div key={i} className="seq-rec">
-              <RecordHead index={i} name={r.name}>{r.typeSeq.replace(/[-.]/g, '').length} letters</RecordHead>
+            <Entry key={i} {...entry} meta={`${r.typeSeq.replace(/[-.]/g, '').length} letters`}>
               <ReadInfo r={{ ...r, unknown: null }} />
               <Msg kind="warn">This looks like a protein, not DNA or RNA. Switch the direction to Protein → DNA to back-translate it, or set the type above to DNA or RNA to translate it anyway.</Msg>
-            </div>
+            </Entry>
           )
         }
         if (back) {
           const ends = readTermini(r.seq)
-          const clean = ends.seq.replace(/[-.]/g, '') // * stays: a stop gets TRR
+          const clean = residues(ends.seq)
           const bt = backTranslate(clean, t)
           const split = bt.overinclusive.filter((a) => a !== '*')
           // letters with no codon (X, B, Z, J, U, O) and anything that is not a letter code both become NNN
           const noCodon = [...new Set([...invalidChars(clean, 'protein'), ...bt.unknown])]
           return (
-            <div key={i} className="seq-rec">
-              <RecordHead index={i} name={r.name}>{clean.length} aa → {clean.length * 3} nt</RecordHead>
+            <Entry key={i} {...entry} meta={`${clean.length} aa → ${clean.length * 3} nt`}>
               <ReadInfo r={r} />
-              {looksNucleic(ends.seq) && <Msg kind="warn">This looks like DNA or RNA. Switch the direction to DNA → Protein to translate it.</Msg>}
+              {looksThreeLetter(ends.seq) && <Msg>Read as three-letter code.</Msg>}
+              {looksNucleic(clean) && <Msg kind="warn">This looks like DNA or RNA. Switch the direction to DNA → Protein to translate it.</Msg>}
               {(ends.acetyl || ends.amide) && <Msg>Left out {[ends.acetyl && 'Ac-', ends.amide && '-NH₂'].filter(Boolean).join(' and ')}: end groups have no codons.</Msg>}
               {noCodon.length > 0 && <Msg kind="warn">No codon for: {noCodon.join(' ')}. Each becomes NNN.</Msg>}
-              <SeqBlock label="Back-translation" note="(IUPAC ambiguity codes, 5′→3′)" seq={bt.dna} width={width} />
+              <SeqBlock label="Back-translation" note="(IUPAC ambiguity codes, 5′→3′)" seq={bt.dna} width={width}>
+                <OpenIn toolId="oligo" label="Check as Oligo" text={bt.dna} field="fwd" maxLength={120} extra={{ rev: ' ' }} />
+              </SeqBlock>
               <div className="field-hint">
                 Each position lists every base that any codon for that amino acid uses there, so N stands for A, C, G or T.
                 {split.length > 0 && ` ${split.join(', ')} ${split.length > 1 ? 'need two codon boxes, so their consensus also covers' : 'needs two codon boxes, so its consensus also covers'} codons of other amino acids.`}
                 {bt.overinclusive.includes('*') && ' No single IUPAC codon covers exactly the stop codons, so the consensus for * also matches codons that code for an amino acid.'}
               </div>
-              <Toolbar>
-                <OpenIn toolId="oligo" label="Check as Oligo" text={bt.dna} field="fwd" maxLength={120} extra={{ rev: ' ' }} />
-              </Toolbar>
-            </div>
+            </Entry>
           )
         }
         // translation reads U as T, so both are fine here; only other letters turn a codon into X
@@ -217,11 +230,9 @@ export default function Translate() {
         const nRisks = risks.filter((x) => x.cause === 'n'), gapRisks = risks.filter((x) => x.cause === 'gap')
         const place = (x) => `${x.len > 1 ? `${x.start}–${x.end}` : x.start} (${x.count})`
         const list = (xs) => `${xs.slice(0, 4).map(place).join(', ')}${xs.length > 4 ? ', …' : ''}`
-        const wanted = s.frames === '1' ? ['+1'] : s.frames === '3' ? ['+1', '+2', '+3'] : ['+1', '+2', '+3', '-1', '-2', '-3']
-        const frames = allFrames[i].filter((f) => wanted.includes(f.frame)).map((f) => ({ ...f, protein: cut(f.protein) }))
+        const frames = framesOf(i)
         return (
-          <div key={i} className="seq-rec">
-            <RecordHead index={i} name={r.name}>{fmtInt(r.seq.length)} nt · code {t.id}</RecordHead>
+          <Entry key={i} {...entry} meta={`${fmtInt(r.seq.length)} nt · code ${t.id}`}>
             <ReadInfo r={r} />
             {bad.length > 0 && <Msg kind="warn">Not valid in DNA or RNA: {bad.join(' ')}. Codons that contain them become X.</Msg>}
             {bothTU && <Msg kind="warn">This sequence has both T and U. U is read as T.</Msg>}
@@ -236,9 +247,7 @@ export default function Translate() {
               </Msg>
             )}
             {frames.map((f) => (
-              <SeqBlock key={f.frame} label={`Frame ${f.frame}`} note={`(${f.protein.replace(/\*/g, '').length} aa)`} seq={f.protein} width={width} stops>
-                {translatable.length > 1 && <CopyButton label={`Copy All ${translatable.length} as FASTA`} text={copyAll(f.frame)} />}
-              </SeqBlock>
+              <SeqBlock key={f.frame} label={`Frame ${f.frame}`} note={`(${f.protein.replace(/\*/g, '').length} aa)`} seq={f.protein} width={width} stops />
             ))}
 
             <h3 className="ba-sub">Open Reading Frames</h3>
@@ -246,15 +255,15 @@ export default function Translate() {
               <NumField label="Minimum Length (aa)" value={s.minAa} onChange={(v) => set({ minAa: v })} presets={[30, 50, 100, 300]} />
               <SegField label="Starts at" value={s.start} options={[{ value: 'atg', label: 'ATG' }, { value: 'table', label: 'Code starts' }, { value: 'any', label: 'Stop to stop' }]} onChange={(v) => set({ start: v })} />
             </div>
-            {!minOk ? <Msg kind="error">Minimum length must be a number of 1 or more.</Msg> : <Orfs seq={r.seq} table={t} minAa={minAa} start={s.start} keep={r.keep} total={r.typeSeq.length} unknown={r.unknown?.runs ?? []} open={records.length <= OPEN_PLOTS} readOut={records.length === 1} />}
+            {!minOk ? <Msg kind="error">Minimum length must be a number of 1 or more.</Msg> : <Orfs seq={r.seq} table={t} minAa={minAa} start={s.start} keep={r.keep} total={r.typeSeq.length} unknown={r.unknown?.runs ?? []} name={r.name || 'sequence'} />}
             <div className="field-hint">Both strands. Positions are 1-based on the sequence you pasted; “complement” frames read the other strand. Length counts amino acids, not the stop. Code starts: {t.starts.join(', ')}.</div>
-            <QualityPlot r={r} open={records.length <= OPEN_PLOTS} />
-          </div>
+            <QualityPlot r={r} />
+          </Entry>
         )
       })}
 
       <Toolbar>
-        <ShareButton toolKey="translate" state={s} />
+        <ShareButton toolKey="translate" state={isCustom ? s : { ...s, custom: '' }} />
         <ClearButton onClick={reset} label="Reset" />
       </Toolbar>
     </div>

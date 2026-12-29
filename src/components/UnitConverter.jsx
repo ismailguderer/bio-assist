@@ -42,7 +42,7 @@ function MassMolar({ s, set, bar }) {
         placeholder={calcPlaceholder(res?.missing === 'molar', res?.value)} />
       </div>
       <div className="answer">
-      {mw === null && <Msg>Enter the molecular weight first.</Msg>}
+      {mw === null && <Msg example>Enter the molecular weight first.</Msg>}
       {mw !== null && !(mw > 0) && <Msg kind="error">Molecular weight must be a number greater than zero.</Msg>}
       {mw > 0 && <SolveHint input={conc} need={1} total={2} />}
       {res && (
@@ -148,6 +148,7 @@ function Speed({ s, set, bar }) {
     set({ rotors: [...s.rotors.filter((x) => x.name !== name), { name, radius: s.radius }], rotorName: '' })
   }
   const formatRadius = (x) => fmt(x, 3)
+  const formatSpeed = (x) => (x < 10 ? fmt(x) : fmtInt(x))
 
   return (
     <div className="split">
@@ -173,16 +174,16 @@ function Speed({ s, set, bar }) {
         </div>
       )}
       <NumField label="RPM" value={s.rpm} onChange={(v) => set({ rpm: v })}
-        placeholder={calcPlaceholder(res?.missing === 'rpm', res?.rpm, fmtInt)} />
+        placeholder={calcPlaceholder(res?.missing === 'rpm', res?.rpm, formatSpeed)} />
       <NumField label="RCF (×g)" value={s.rcf} onChange={(v) => set({ rcf: v })}
-        placeholder={calcPlaceholder(res?.missing === 'rcf', res?.rcf, fmtInt)} />
+        placeholder={calcPlaceholder(res?.missing === 'rcf', res?.rcf, formatSpeed)} />
       </div>
       <div className="answer">
       <SolveHint input={speed} need={2} total={3} />
       {res && (
         <Result>
           <div className="result-value" style={{ fontSize: 18 }}>
-            {fmtInt(res.rpm)} RPM ⟷ {fmtInt(res.rcf)} ×g
+            {formatSpeed(res.rpm)} RPM ⟷ {formatSpeed(res.rcf)} ×g
           </div>
           <div className="result-sub">Rotor radius {formatRadius(res.radius)} cm</div>
           <div className="result-note">RCF = 1.118 × 10⁻⁵ × r × RPM²</div>
@@ -195,23 +196,23 @@ function Speed({ s, set, bar }) {
 }
 
 const MODES = {
-  conc: { label: 'Mass ↔ Molar', Panel: MassMolar, keys: ['mw', 'mass', 'molar'] },
-  size: { label: 'Length ↔ MW', Panel: Size, keys: ['length', 'kda'] },
+  conc: { label: 'Mass ↔ Molar', Panel: MassMolar, keys: ['mw', 'mass', 'molar'], units: ['massUnit', 'molarUnit'] },
+  size: { label: 'Length ↔ MW', Panel: Size, keys: ['length', 'kda'], units: ['molecule'] },
   od: { label: 'OD₆₀₀ ↔ Cells', Panel: Cells, keys: ['od', 'cells'] },
-  rcf: { label: 'RPM ↔ RCF', Panel: Speed, keys: ['radius', 'rpm', 'rcf'] },
+  rcf: { label: 'RPM ↔ RCF', Panel: Speed, keys: ['radius', 'rpm', 'rcf'], draft: ['rotorName'] },
 }
 
 const CHOICES = { mode: Object.keys(MODES), molecule: Object.keys(SIZE), massUnit: Object.keys(MASS_CONC), molarUnit: Object.keys(MOLAR) }
 
 export default function UnitConverter() {
   const [s, set] = usePersist('units', INITIAL, CHOICES)
-  const { Panel, keys } = MODES[s.mode] ?? MODES.conc
-  const clear = () => set(Object.fromEntries(keys.map((k) => [k, ''])))
+  const { Panel, keys, units = [], draft = [] } = MODES[s.mode] ?? MODES.conc
+  const clear = () => set(Object.fromEntries([...keys, ...draft].map((k) => [k, ''])))
   return (
     <div className="unit-col wide">
       <SegField label="Conversion" value={s.mode} onChange={(mode) => set({ mode })}
         options={Object.entries(MODES).map(([value, m]) => ({ value, label: m.label }))} />
-      <Panel s={s} set={set} bar={<Toolbar><ShareButton toolKey="units" state={s} /><ClearButton onClick={clear} /></Toolbar>} />
+      <Panel s={s} set={set} bar={<Toolbar><ShareButton toolKey="units" state={s} fields={['mode', ...keys, ...units]} /><ClearButton onClick={clear} /></Toolbar>} />
     </div>
   )
 }

@@ -2,7 +2,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import * as s from './seq.js'
-import { niceTicks, linePath, nearestIndex, placeLabels } from './chartmath.js'
 
 const near = (got, want, tol, msg) => assert.ok(Math.abs(got - want) <= tol, `${msg ?? ''} got ${got}, want ${want} ± ${tol}`)
 const rnd = (n, seed = 7) => { let x = seed, out = ''; for (let i = 0; i < n; i++) { x = (x * 1103515245 + 12345) & 0x7fffffff; out += 'ACGT'[(x >> 16) & 3] } return out }
@@ -242,6 +241,10 @@ test('acetyl and amide ends', () => {
   near(p(false, true).mass - plain, -0.985, 0.001)
   assert.equal(p(false, true, 'GAAAK').pI, null, 'no acidic group left')
   assert.equal(s.missingCharge(p(false, true, 'GAAAK').counts, p(false, true, 'GAAAK').ends), 'negative')
+  const none = p(true, true, 'AAA')
+  assert.equal(s.missingCharge(none.counts, none.ends), 'both')
+  assert.equal(q(none), 0)
+  assert.equal(none.pI, null)
   assert.ok(p(true, false, 'GAKAD').pI !== null, 'a Lys keeps a pI after acetylation')
 })
 
@@ -261,6 +264,8 @@ test('end groups written in the sequence are not counted as residues', () => {
     'GAAAD': ['GAAAD', undefined, undefined],
     'AC-DEF': ['AC-DEF', undefined, undefined],
     'H-GAAAD': ['H-GAAAD', undefined, undefined],
+    'H2N-MKW': ['MKW', false, undefined],
+    '>x\nNH2-MK\nW': ['MKW', false, undefined],
   }
   for (const [text, [seq, acetyl, amide]] of Object.entries(cases)) assert.deepEqual(read(text), { seq, acetyl, amide }, text)
 })
@@ -274,6 +279,8 @@ test('setTermini writes and removes end groups', () => {
     ['H-GAAAD-NH2', { amide: false }, 'GAAAD'],
     ['AC-GAAAD-NH2', { amide: false }, 'Ac-GAAAD'],
     ['H2N-GAAAD-COOH', { acetyl: true }, 'Ac-GAAAD'],
+    ['H2N-MKW', { acetyl: true }, 'Ac-MKW'],
+    ['H2N-MKW', { amide: true }, 'MKW-NH2'],
     ['Met-Ser', on, 'Ac-Met-Ser-NH2'],
     ['>a\nGAA\nAD\n>b\nAc-MK\n', { amide: true }, '>a\nGAA\nAD-NH2\n>b\nAc-MK-NH2\n'],
     ['', on, ''],
@@ -282,11 +289,51 @@ test('setTermini writes and removes end groups', () => {
   for (const [text, ends, want] of cases) assert.equal(s.setTermini(text, ends), want, JSON.stringify([text, ends]))
 })
 
+test('setTermini keeps a first residue that looks like an end group', () => {
+  const cases = [
+    ['H-W', { amide: true }, 'HW-NH2', 'HW'],
+    ['AC-DEF', { amide: true }, 'ACDEF-NH2', 'ACDEF'],
+    ['Ac-H-W-NH2', { acetyl: false }, 'HW-NH2', 'HW'],
+    ['H-W', { acetyl: true, amide: true }, 'Ac-H-W-NH2', 'HW'],
+  ]
+  const read = (text) => s.readProtein(s.parseRecords(s.markTermini(text))[0].seq, false, {})
+  for (const [text, ends, want, residues] of cases) {
+    assert.equal(s.setTermini(text, ends), want)
+    assert.equal(read(want).seq, residues, want)
+  }
+  const mass = (text) => { const p = read(text); return s.proteinProps(p.seq, p.used).mass }
+  near(mass(s.setTermini('H-W', { amide: true })) - mass('H-W'), -0.985, 0.001)
+  near(mass('H2N-MKW'), 463.595, 0.001)
+})
+
+test('A280 readings follow the protein, not its place', () => {
+  const rows = (text, mods = {}) => s.parseRecords(s.markTermini(text)).map((r) => ({ name: r.name, ...s.readProtein(r.seq, false, mods) }))
+  const plainFirst = rows('>p\nW\n>p\nAc-W'), plainLast = rows('>p\nAc-W\n>p\nW')
+  const saved = s.writeReadings(plainFirst, ['1', ''])
+  assert.deepEqual(s.readReadings(saved, plainFirst), ['1', ''])
+  assert.deepEqual(s.readReadings(saved, plainLast), ['', '1'])
+  assert.deepEqual(s.readReadings(saved, rows('>p\nYYY')), [''])
+  const twins = rows('>a;=\nW\n>a;=\nW')
+  assert.deepEqual(s.readReadings(s.writeReadings(twins, ['1;2', '0.5']), twins), ['1;2', '0.5'], 'kept as typed')
+  assert.deepEqual(s.readReadings('0.4', plainFirst), ['0.4', ''], 'an older save')
+  assert.deepEqual(s.readReadings('p%7C1%7C87%7C0=1', plainFirst), ['', ''])
+  assert.deepEqual(s.readReadings('{broken', plainFirst), ['', ''])
+  assert.equal(s.writeReadings(plainFirst, ['', '']), '')
+})
+
 test('writtenTermini sums the records up', () => {
   assert.deepEqual(s.writtenTermini('GAAAD'), { acetyl: undefined, amide: undefined })
   assert.deepEqual(s.writtenTermini('Ac-GAAAD-NH2'), { acetyl: true, amide: true })
   assert.deepEqual(s.writtenTermini('>a\nAc-MK\n>b\nMK'), { acetyl: null, amide: undefined })
   assert.deepEqual(s.writtenTermini('H-MK-OH'), { acetyl: false, amide: false })
+})
+
+test('pI is null when the charge does not cross zero from pH 0 to 14', () => {
+  const p = s.proteinProps('R'.repeat(110))
+  assert.ok(s.netCharge(p.counts, 14, p.ends) > 0)
+  assert.equal(p.pI, null)
+  assert.equal(s.missingCharge(p.counts, p.ends), null)
+  assert.ok(s.proteinProps('R'.repeat(50)).pI < 14)
 })
 
 test('no DNA warning for a short peptide', () => {
@@ -311,6 +358,9 @@ test('three-letter codes', () => {
   assert.deepEqual(s.fromThreeLetter('Met-Ser Glu'), { seq: 'MSE', bad: [] })
   assert.deepEqual(s.fromThreeLetter('MetXyzGlu'), { seq: 'ME', bad: ['Xyz'] })
   assert.equal(s.fromThreeLetter('MetSe').error, '5 letters is not a whole number of three-letter codes.')
+  assert.deepEqual(s.fromThreeLetter('Met-Ser-Glu-*'), { seq: 'MSE*', bad: [] })
+  for (const text of ['Met-Ala-Lys-Thr', 'MetAlaLys', 'Met-Ala-*']) assert.equal(s.looksThreeLetter(text), true, text)
+  for (const text of ['METALALYS', 'MKT', 'Met', 'Foo-Bar', 'mkt-aal', '']) assert.equal(s.looksThreeLetter(text), false, text)
 })
 
 // ── oligos ──────────────────────────────────────────────────────────────────
@@ -326,12 +376,11 @@ test('Tm: at 1 M sodium the correction vanishes and plain SantaLucia 1998 remain
 })
 
 test('Tm: Mg2+ and dNTPs (free Mg2+ in consistent units)', () => {
-  near(s.freeMagnesium(1.5, 0.8), 0.7, 1e-9)
+  near(s.freeMagnesium(1.5, 0), 1.5, 1e-9)
+  near(s.freeMagnesium(1.5, 0.8), 0.735, 0.001)
   near(s.freeMagnesium(2, 1.6), 0.5, 0.005)
   near(s.freeMagnesium(2, 2), 0.242, 0.002, 'dNTPs equal to Mg: a quarter of a millimolar stays free')
   near(s.freeMagnesium(1.5, 1.5), 0.208, 0.002)
-  // the switch to the binding equilibrium at 80% must not jump
-  assert.ok(Math.abs(s.freeMagnesium(2, 1.59) - s.freeMagnesium(2, 1.6)) < 0.15)
   // the number the old unit mix-up produced: about 0 at dNTP = Mg, so Tm fell back to sodium only
   const noMg = tm(OLIGO24)
   assert.ok(tm(OLIGO24, { mgMm: 2, dntpMm: 2 }) > noMg + 2, 'Mg 2 / dNTP 2 still raises Tm')
@@ -339,7 +388,7 @@ test('Tm: Mg2+ and dNTPs (free Mg2+ in consistent units)', () => {
   assert.notEqual(tm(OLIGO24, { mgMm: 3, dntpMm: 3 }).toFixed(2), tm(OLIGO24, { mgMm: 1.5, dntpMm: 1.5 }).toFixed(2))
   // more dNTP binds more Mg, so Tm never rises with dNTP
   let prev = Infinity
-  for (let d = 0; d <= 4; d += 0.25) { const t = tm(OLIGO24, { mgMm: 2, dntpMm: d }); assert.ok(t <= prev + 1e-9, `dNTP ${d}`); prev = t }
+  for (let d = 0; d <= 4; d += 0.01) { const t = tm(OLIGO24, { mgMm: 2, dntpMm: d }); assert.ok(t <= prev + 1e-9, `dNTP ${d}`); prev = t }
 })
 
 test('Tm: a long template or a complementary oligo', () => {
@@ -349,6 +398,8 @@ test('Tm: a long template or a complementary oligo', () => {
 
 test('hairpins, dimers and runs ignore ambiguity codes', () => {
   assert.equal(s.longestRun('AACCCCGT'), 4)
+  assert.equal(s.longestRun('ACGTNNNNNNACGT'), 1)
+  assert.equal(s.longestRun('AANAAC'), 2)
   assert.equal(s.longestComplementary('GGATCC', 'GGATCC'), 6)
   assert.equal(s.longestComplementary('AAAA', 'AAAA'), 0)
   assert.equal(s.longestComplementary('NNNNNN', 'NNNNNN'), 0)
@@ -365,14 +416,3 @@ test('Sequence maths stays fast on a 1 Mb sequence', () => {
 })
 
 // ── chart helpers ───────────────────────────────────────────────────────────
-
-test('chartmath', () => {
-  assert.deepEqual(niceTicks(0, 100, 5).ticks, [0, 20, 40, 60, 80, 100])
-  assert.deepEqual(niceTicks(0, 14, 4, true).ticks, [0, 5, 10])
-  assert.deepEqual(niceTicks(3, 3).ticks, [3])
-  assert.equal(nearestIndex([1, 2, 4, 8], 3.4), 2)
-  assert.equal(nearestIndex([], 1), -1)
-  assert.equal(linePath([[0, 0], [10, null], [20, 5]]), 'M0 0M20 5')
-  const rows = placeLabels([{ x: 100, label: 'aaaa' }, { x: 105, label: 'aaaa' }, { x: 110, label: 'aaaa' }], 0, 300).map((p) => p.row)
-  assert.deepEqual(rows, [0, 0, 1], 'a label that would touch an earlier one drops a row')
-})

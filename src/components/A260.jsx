@@ -16,7 +16,7 @@ function purity(molecule, r280, r230) {
     else if (r280 > target + 0.2) notes.push(`260/280 of ${fmt(r280, 3)} is high: check the blank, or RNA contamination in DNA.`)
   }
   if (r230 !== null && r230 < 1.8) {
-    notes.push(`260/230 of ${fmt(r230, 3)} is low (expected 2.0–2.2): possible guanidine salt, phenol, EDTA, or carbohydrate carryover.`)
+    notes.push(`260/230 of ${fmt(r230, 3)} is low (expected ${dec('2.0–2.2')}): possible guanidine salt, phenol, EDTA, or carbohydrate carryover.`)
   }
   return notes
 }
@@ -68,9 +68,10 @@ export default function A260() {
       </div>
 
       <div className="answer">
-      {factor === null && <Msg>Enter the conversion factor, or pick dsDNA, RNA, or ssDNA.</Msg>}
-      {factor !== null && a260 === null && <Msg>Enter the A260 reading.</Msg>}
+      {factor === null && <Msg example>Enter the conversion factor, or pick dsDNA, RNA, or ssDNA.</Msg>}
+      {factor !== null && a260 === null && <Msg example>Enter the A260 reading.</Msg>}
       {error && <Msg kind="error">{error}</Msg>}
+      {[a280, a230, elution].some((x) => x !== null && !(x > 0)) && <Msg kind="error">A280, A230 and elution volume must be numbers greater than zero, or left empty.</Msg>}
       {res && (
         <Result>
           <div className="result-label">CONCENTRATION</div>
@@ -87,9 +88,9 @@ export default function A260() {
           )}
         </Result>
       )}
-      {res && a260 < LOW_SIGNAL && <Msg kind="warn">Readings below A260 {LOW_SIGNAL} are unreliable; use less dilution or a more concentrated sample.</Msg>}
+      {res && a260 < LOW_SIGNAL && <Msg kind="warn">Readings below A260 {dec(LOW_SIGNAL)} are unreliable; use less dilution or a more concentrated sample.</Msg>}
       {notes.map((n) => <Msg key={n} kind="warn">{n}</Msg>)}
-      <Toolbar><ShareButton toolKey="a260" state={s} /><ClearButton onClick={reset} /></Toolbar>
+      <Toolbar><ShareButton toolKey="a260" state={s.molecule === 'Custom' ? s : { ...s, factor: '' }} /><ClearButton onClick={reset} /></Toolbar>
       </div>
     </div>
   )

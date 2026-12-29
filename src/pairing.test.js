@@ -23,4 +23,5 @@ test('drawn stretches have the length the checks report, and really pair', () =>
 test('ambiguity codes never pair', () => {
   assert.equal(hairpinAt('NNNNNNNNNN').len, 0)
   assert.equal(dimerAt('SSSS', 'SSSS').len, 0)
+  assert.deepEqual(runAt('ACNNNNNNGG'), { i: 8, len: 2 })
 })

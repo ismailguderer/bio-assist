@@ -2,8 +2,12 @@ import { useMemo } from 'react'
 import { TextAreaField, SegField, MultiSegField, NumField, Msg, Toolbar, ClearButton, ShareButton, CopyButton, usePersist, parseNum, fmt } from '../shared'
 import { dec, group } from '../decimal'
 import { detectType, invalidChars, complement, reverse, reverseComplement, toRna, toDna, gcContent, gcWindows, baseCounts, TYPE_NAME } from '../seq'
-import { Plot, LineChart } from '../charts'
-import { useRecords, RecordNotices, RecordHead, ReadInfo, QualityPlot, OPEN_PLOTS, SeqBlock, OpenIn, applyCase, fasta } from '../seqparts'
+import { SeqFigure } from '../seqfigure'
+import { useRecords, useOpenEntry, Entry, RecordNotices, ReadInfo, QualityPlot, SeqBlock, OpenIn, applyCase, fasta } from '../seqparts'
+
+/** Outputs read 5′→3′, so they can be translated; those that are DNA can also be checked as an oligo. */
+const TRANSLATABLE = new Set(['rc', 'rna', 'mrna', 'cdna', 'dna'])
+const OLIGO = new Set(['rc', 'cdna', 'dna'])
 
 const INITIAL = { text: '', type: 'auto', gaps: 'n', minQ: '', phred: 'auto', show: 'rc', width: '60', letters: 'upper', gcw: '50' }
 const CHOICES = { type: ['auto', 'dna', 'rna'], gaps: ['n', 'keep', 'remove'], phred: ['auto', '33', '64'], width: ['0', '60', '80'], letters: ['upper', 'lower'], gcw: ['off', '50', '100', '200'] }
@@ -37,26 +41,21 @@ const OUTPUTS = {
   ],
 }
 
-/** G+C share in a sliding window, with the whole-sequence value as a reference line. */
-function GcChart({ seq, win, gc, keep }) {
+/** G+C share in a sliding window, with the whole-sequence value as a dashed line. */
+function GcChart({ seq, win, gc, keep, name }) {
   // with gaps removed, window positions are mapped back to the pasted sequence
-  const pts = useMemo(() => gcWindows(seq, win).map((p) => (keep ? { ...p, from: keep[p.from - 1] + 1, to: keep[p.to - 1] + 1, x: (keep[p.from - 1] + keep[p.to - 1]) / 2 + 1 } : p)), [seq, win, keep])
-  if (!pts.length) return null
+  const points = useMemo(() => gcWindows(seq, win).map((p) => (keep ? { ...p, from: keep[p.from - 1] + 1, to: keep[p.to - 1] + 1, x: (keep[p.from - 1] + keep[p.to - 1]) / 2 + 1 } : p)), [seq, win, keep])
+  if (!points.length) return null
+  const one = (v) => dec(Math.round(v * 10) / 10)
+  const chart = {
+    points, yMax: 100, yStep: 25, yLabel: 'GC content (%)', xLabel: `Position (bp), centre of the ${win}-base window`,
+    label: `GC content along the sequence, ${win}-base window`,
+    ref: gc === null ? null : { y: gc * 100, label: `Dashed line: whole sequence, ${one(gc * 100)}%` },
+  }
   return (
-    <>
-      <LineChart
-        label={`GC content along the sequence, ${win}-base window`}
-        series={[{ name: 'GC', cls: 's1', points: pts }]}
-        yDomain={[0, 100]}
-        xLabel="Position (window centre)"
-        yLabel="GC %"
-        fmtY={(v) => `${Math.round(v)}%`}
-        fmtRead={(v) => `${dec(Math.round(v * 10) / 10)}%`}
-        hlines={gc === null ? [] : [{ y: gc * 100, label: `whole sequence ${fmt(gc * 100, 3)}%` }]}
-        describeX={(p) => `Bases ${group(p.from)}–${group(p.to)}`}
-      />
-      <div className="field-hint">A window with fewer than half of its bases countable (N, gaps) is left blank. Long sequences are sampled at regular steps.</div>
-    </>
+    <SeqFigure title={`GC content along the sequence (${win}-base window)`} chart={chart} name={name} kind="gc-content"
+      read={(p) => `Bases ${group(p.from)}–${group(p.to)}: ${p.y === null ? 'not counted' : `${one(p.y)}%`}`}
+      note="A window with fewer than half of its bases countable (N, gaps) is left blank. Long sequences are sampled at regular steps." />
   )
 }
 
@@ -77,23 +76,24 @@ export default function SequenceTools() {
     return { ...r, type, bad: type === 'protein' || type === 'empty' ? [] : invalidChars(r.seq, type) }
   })
 
-  /** FASTA of one output for every record that has it (DNA and RNA differ in what they offer). Built on click. */
-  const copyAll = (d) => () => fasta(
-    rows.flatMap((x, idx) => {
-      const def = OUTPUTS[x.type]?.find((o) => o.id === d.id)
-      return def ? [{ name: x.name || `Sequence ${idx + 1}`, seq: applyCase(def.fn(x.seq), s.letters) }] : []
-    }),
-    width, `(${d.label.toLowerCase()})`,
+  /** FASTA of every shown output of every record, the output named in each header. Built on click. */
+  const copyAll = () => fasta(
+    rows.flatMap((x, idx) => (OUTPUTS[x.type] ?? []).filter((d) => shown.has(d.id)).map((d) => (
+      { name: `${x.name || `Sequence ${idx + 1}`} (${d.label.toLowerCase()})`, seq: applyCase(d.fn(x.seq), s.letters) }
+    ))),
+    width,
   )
   // only the buttons that mean something for the pasted types (a DNA record has no cDNA form)
   const present = new Set(rows.map((r) => r.type))
   const chips = CHIPS.filter((c) => (present.has('dna') || present.has('rna') ? ['dna', 'rna'].some((t) => present.has(t) && OUTPUTS[t].some((o) => o.id === c.id)) : OUTPUTS.dna.some((o) => o.id === c.id)))
-  const countWith = (d) => rows.filter((x) => OUTPUTS[x.type]?.some((o) => o.id === d.id)).length
+
+  const entryOf = useOpenEntry(rows.length)
 
   return (
     <div>
       <TextAreaField
         label="Sequence (DNA or RNA)"
+        files
         value={s.text}
         onChange={(v) => set({ text: v })}
         placeholder={'ATGAGTGAACTAGCTATGAAA\nor FASTA (>name) or FASTQ (@name, bases, +, qualities)'}
@@ -118,7 +118,7 @@ export default function SequenceTools() {
       )}
       <SegField label="Gaps (- and .)" value={s.gaps} options={[{ value: 'n', label: 'As N' }, { value: 'keep', label: 'Keep' }, { value: 'remove', label: 'Remove' }]} onChange={(v) => set({ gaps: v })} />
       <SegField label="GC Plot Window (bases)" value={s.gcw} options={[{ value: 'off', label: 'Off' }, { value: '50', label: '50' }, { value: '100', label: '100' }, { value: '200', label: '200' }]} onChange={(v) => set({ gcw: v })} />
-      <SegField label="Line width" value={s.width} options={[{ value: '0', label: 'One line' }, { value: '60', label: '60' }, { value: '80', label: '80' }]} onChange={(v) => set({ width: v })} />
+      <SegField label="Line Width" value={s.width} options={[{ value: '0', label: 'One line' }, { value: '60', label: '60' }, { value: '80', label: '80' }]} onChange={(v) => set({ width: v })} />
       <SegField label="Letters" value={s.letters} options={[{ value: 'upper', label: 'UPPER' }, { value: 'lower', label: 'lower' }]} onChange={(v) => set({ letters: v })} />
       </div>
 
@@ -135,29 +135,32 @@ export default function SequenceTools() {
       />
       </div>
 
-      {rows.length === 0 && !tooLong && <Msg>Paste a sequence, then switch on the forms you want above.</Msg>}
+      {rows.length === 0 && !tooLong && <Msg example>Paste a sequence, then switch on the forms you want above.</Msg>}
       <RecordNotices hidden={hidden} tooLong={tooLong} />
 
+      {rows.length > 1 && rows.some((x) => OUTPUTS[x.type]?.some((d) => shown.has(d.id))) && (
+        <Toolbar><CopyButton label="Copy All as FASTA" text={copyAll} /></Toolbar>
+      )}
+
       {rows.map((r, i) => {
+        const entry = { ...entryOf(i), name: r.name }
         if (r.type === 'empty') {
           return (
-            <div key={i} className="seq-rec">
-              <RecordHead index={i} name={r.name} />
+            <Entry key={i} {...entry}>
               <Msg>This entry has a name but no sequence.</Msg>
-            </div>
+            </Entry>
           )
         }
         if (r.type === 'protein') {
           const prot = r.typeSeq.replace(/[-.]/g, '') // a protein's gaps are not Ns
           return (
-            <div key={i} className="seq-rec">
-              <RecordHead index={i} name={r.name}>{prot.length} letters</RecordHead>
+            <Entry key={i} {...entry} meta={`${prot.length} letters`}>
               <ReadInfo r={{ ...r, unknown: null }} />
               <Msg kind="warn">This looks like a protein. Use Protein Properties for mass and charge, or Translate &amp; ORFs to back-translate it. To force DNA or RNA, choose a type above.</Msg>
               <Toolbar>
                 <OpenIn toolId="protein" label="Open in Protein Properties" text={prot} extra={{ notation: 'one' }} />
               </Toolbar>
-            </div>
+            </Entry>
           )
         }
         const gc = gcContent(r.seq)
@@ -165,35 +168,32 @@ export default function SequenceTools() {
         const odd = r.type === 'rna' ? counts.T : counts.U // T in RNA and U in DNA are in none of the four counts
         const bases = r.type === 'rna' ? ['A', 'C', 'G', 'U'] : ['A', 'C', 'G', 'T']
         const defs = OUTPUTS[r.type].filter((d) => shown.has(d.id))
+        const openIn = (
+          <>
+            {r.type === 'dna' && <OpenIn toolId="oligo" label="Check as Oligo" text={r.seq} field="fwd" maxLength={120} extra={{ rev: ' ' }} />}
+            <OpenIn toolId="translate" label="Open in Translate & ORFs" text={r.seq} extra={{ mode: 'translate' }} />
+          </>
+        )
         return (
-          <div key={i} className="seq-rec">
-            <RecordHead index={i} name={r.name}>
-              {TYPE_NAME[r.type]} · {group(r.seq.length)} {r.type === 'rna' ? 'nt' : 'bp'}{gc !== null && ` · GC ${fmt(gc * 100, 3)}%`}
-            </RecordHead>
+          <Entry key={i} {...entry} meta={<>{TYPE_NAME[r.type]} · {group(r.seq.length)} {r.type === 'rna' ? 'nt' : 'bp'}{gc !== null && ` · GC ${fmt(gc * 100, 3)}%`}<span className="seq-bases">{bases.map((b) => <span key={b}>{b} {group(counts[b])}</span>)}{counts.other + odd > 0 && <span>other {group(counts.other + odd)}</span>}</span></>}>
             <ReadInfo r={r} />
             {r.bad.length > 0 && <Msg kind="warn">Not valid in {TYPE_NAME[r.type]}: {r.bad.join(' ')}. They are passed through unchanged.</Msg>}
-            <div className="seq-counts">
-              {bases.map((b) => <span key={b}>{b} {group(counts[b])}</span>)}
-              {counts.other + odd > 0 && <span>other {group(counts.other + odd)}</span>}
-            </div>
+            {defs.length === 0 && <Toolbar>{openIn}</Toolbar>}
             {defs.length === 0 && <Msg>Switch on a form above to see it.</Msg>}
             {defs.map((d) => {
               const out = applyCase(d.fn(r.seq), s.letters)
               return (
                 <SeqBlock key={d.id} label={d.label} note={d.note} seq={out} width={width} copy={out}>
-                  {countWith(d) > 1 && <CopyButton label={`Copy All ${countWith(d)} as FASTA`} text={copyAll(d)} />}
+                  {OLIGO.has(d.id) && !(r.type === 'rna' && d.id === 'rc') && <OpenIn toolId="oligo" label="Check as Oligo" text={out} field="fwd" maxLength={120} extra={{ rev: ' ' }} />}
+                  {TRANSLATABLE.has(d.id) && <OpenIn toolId="translate" label="Open in Translate & ORFs" text={out} extra={{ mode: 'translate' }} />}
                 </SeqBlock>
               )
             })}
-            <Toolbar>
-              {r.type === 'dna' && <OpenIn toolId="oligo" label="Check as Oligo" text={r.seq} field="fwd" maxLength={120} extra={{ rev: ' ' }} />}
-              <OpenIn toolId="translate" label="Open in Translate & ORFs" text={r.seq} extra={{ mode: 'translate' }} />
-            </Toolbar>
             {gcWin > 0 && r.seq.length >= 2 * gcWin && (
-              <Plot title={`GC content along the sequence (${gcWin}-base window)`} defaultOpen={rows.length <= OPEN_PLOTS}><GcChart seq={r.seq} win={gcWin} gc={gc} keep={r.keep} /></Plot>
+              <GcChart seq={r.seq} win={gcWin} gc={gc} keep={r.keep} name={r.name || 'sequence'} />
             )}
-            <QualityPlot r={r} open={rows.length <= OPEN_PLOTS} />
-          </div>
+            <QualityPlot r={r} name={r.name || 'sequence'} />
+          </Entry>
         )
       })}
 

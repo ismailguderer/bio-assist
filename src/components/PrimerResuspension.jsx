@@ -26,7 +26,7 @@ export default function PrimerResuspension() {
       <NumField label="Stock Concentration (µM)" value={s.stock} onChange={(v) => set({ stock: v })} presets={[100, 50]} />
       </div>
       <div className="answer">
-      {nmol === null && <Msg>Enter the amount printed on the tube or the synthesis report.</Msg>}
+      {nmol === null && <Msg example>Enter the amount printed on the tube or the synthesis report.</Msg>}
       {(Number.isNaN(nmol) || (nmol !== null && nmol <= 0)) && <Msg kind="error">Amount must be a number greater than zero.</Msg>}
       {(Number.isNaN(stock) || (stock !== null && stock <= 0)) && <Msg kind="error">Stock concentration must be greater than zero.</Msg>}
       {water !== null && (
@@ -46,15 +46,22 @@ export default function PrimerResuspension() {
       <NumField label="Working Volume (µL)" value={s.workingVol} onChange={(v) => set({ workingVol: v })} presets={[50, 100, 200]} />
       </div>
       <div className="answer">
+      {[working, workingVol].some((x) => x !== null && !(x > 0)) && <Msg kind="error">Working concentration and volume must be numbers greater than zero.</Msg>}
       {stockOk && working >= stock && <Msg kind="error">The working concentration must be lower than the stock.</Msg>}
       {dilution && (
         <Result>
-          <div className="result-value">{fmtVol(dilution.primer)} µL stock + {fmtVol(dilution.water)} µL water</div>
+          <dl className="result-rows">
+            <div><dt>Stock</dt><dd className="result-value">{fmtVol(dilution.primer)} µL</dd></div>
+            <div><dt>Water</dt><dd>{fmtVol(dilution.water)} µL</dd></div>
+          </dl>
           <div className="result-sub">{fmt(working)} µM in {fmtVol(workingVol)} µL (1:{fmt(stock / working)})</div>
         </Result>
       )}
       {dilution && dilution.primer < MIN_PIPETTE_UL && (
         <Msg kind="warn">Below {dec(MIN_PIPETTE_UL)} µL, pipetting is inaccurate. Make a larger working volume.</Msg>
+      )}
+      {dilution && water !== null && dilution.primer > water * (1 + 1e-9) && (
+        <Msg kind="warn">The tube gives only {fmtVol(water)} µL of stock. Make a smaller working volume.</Msg>
       )}
       </div>
       </div>

@@ -1,15 +1,14 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
+import { SeqFigure } from './seqfigure'
 import { CopyButton, Msg, useToolLink, shareQuery, fmt } from './shared'
 import { parseRecords, wrap, qualityStats, qualitySeries, unknownRuns, maskLowQuality, phredOffset } from './seq'
-import { Plot, LineChart } from './charts'
 import { dec, group } from './decimal'
 
 /** Past this many characters the tools stop instead of freezing the tab. */
 export const MAX_CHARS = 1_000_000
 /** Records shown at once. */
 export const MAX_RECORDS = 50
-/** With this many records or fewer every plot starts open; with more, none do, so a long list is not one chart after another. */
-export const OPEN_PLOTS = 10
 /** Longest text that still travels in a link to another tool. */
 const LINK_CHARS = 3000
 
@@ -68,42 +67,31 @@ const FIELD_LABELS = {
 const pctOf = (n, total) => (total ? `${fmt((n / total) * 100, 2)}%` : '0%')
 
 /** Quality along one read. A long read is shown as the mean and lowest Q of each stretch. */
-function QualityChart({ r }) {
+function QualityChart({ r, name }) {
   const data = useMemo(() => qualitySeries(r.qual, r.quality.offset), [r.qual, r.quality.offset])
   if (!data) return null
-  const { points, binSize } = data
+  const { binSize } = data
   const binned = binSize > 1
-  const series = binned
-    ? [
-      { name: 'Mean Q', cls: 's1', points: points.map((p) => ({ x: p.x, y: p.mean, from: p.from, to: p.to })) },
-      { name: 'Lowest Q', cls: 's2', points: points.map((p) => ({ x: p.x, y: p.min })) },
-    ]
-    : [{ name: 'Q', cls: 's1', points: points.map((p) => ({ x: p.x, y: p.min, from: p.from, to: p.to })) }]
-  const top = Math.max(40, Math.ceil(Math.max(...points.map((p) => (binned ? p.mean : p.min)), r.maskQ ?? 0) / 10) * 10)
+  const points = data.points.map((p) => (binned ? { x: p.x, y: p.mean, low: p.min, from: p.from, to: p.to } : { x: p.x, y: p.min, from: p.from, to: p.to }))
+  const one = (v) => dec(Math.round(v * 10) / 10)
+  const chart = {
+    points, yStep: 10, yLabel: 'Phred Q', xLabel: 'Position (bases)',
+    yMax: Math.max(40, (Math.floor(Math.max(...points.map((p) => p.y), r.maskQ ?? 0) / 10) + 1) * 10),
+    label: `Quality along this read, ${r.quality.length} bases${binned ? `, ${binSize} bases per point` : ''}`,
+    ref: r.maskQ ? { y: r.maskQ, label: `Dashed line: masked below Q${r.maskQ}` } : null,
+    key: binned ? 'Blue: mean Q · grey: lowest Q' : '',
+  }
   return (
-    <>
-      <LineChart
-        label={`Quality along this read, ${r.quality.length} bases${binned ? `, ${binSize} bases per point` : ''}`}
-        series={series}
-        yDomain={[0, top]}
-        xLabel="Position (bases)"
-        yLabel="Phred Q"
-        fmtY={(v) => String(Math.round(v))}
-        fmtRead={(v) => dec(Math.round(v * 10) / 10)}
-        hlines={r.maskQ ? [{ y: r.maskQ, label: `masked below Q${r.maskQ}` }] : []}
-        describeX={(p) => (p.from === p.to ? `Base ${p.from}` : `Bases ${group(p.from)}–${group(p.to)}`)}
-      />
-      <div className="field-hint">
-        Quality of this read, base by base.{binned ? ` Each point covers ${group(binSize)} bases: the mean is taken over error rates, the lowest is the worst base.` : ''}
-      </div>
-    </>
+    <SeqFigure title="Quality along the read" chart={chart} name={name} kind="quality"
+      read={(p) => `${p.from === p.to ? `Base ${group(p.from)}` : `Bases ${group(p.from)}–${group(p.to)}`}: Q${one(p.y)}${binned ? `, lowest Q${one(p.low)}` : ''}`}
+      note={`Quality of this read, base by base.${binned ? ` Each point covers ${group(binSize)} bases: the mean is taken over error rates, the lowest is the worst base.` : ''}`} />
   )
 }
 
 /** The quality plot of a FASTQ record, for the end of a record's results. Nothing for FASTA or a record with no quality. */
-export function QualityPlot({ r, open = false }) {
+export function QualityPlot({ r, name = r.name || 'sequence' }) {
   if (!r.qual || !r.quality) return null
-  return <Plot title="Quality along the read" defaultOpen={open}><QualityChart r={r} /></Plot>
+  return <QualityChart r={r} name={name} />
 }
 
 /**
@@ -116,7 +104,6 @@ export function ReadInfo({ r }) {
   const fields = r.fields ?? []
   const parts = []
   if (q) {
-    parts.push(`${group(q.length)} bases · mean Q ${fmt(q.meanQ, 3)} (from error rates) · ${fmt(q.ge10 * 100, 3)}% of bases at Q10 or better · lowest Q ${q.min}`)
     if (q.offset === 64) parts.push(r.phredForced ? 'Qualities read as Phred+64.' : 'Qualities read as Phred+64 because no character is below @. If they are Phred+33, choose +33 under Quality Encoding.')
   }
   if (r.maskQ) {
@@ -131,12 +118,27 @@ export function ReadInfo({ r }) {
       + `(${pctOf(u.total, r.originalLength)} of the read), longest stretch ${u.longest}. At ${where}${u.runs.length > 5 ? ', …' : ''}.`,
     )
   }
-  if (!parts.length && !fields.length && !(r.format === 'fastq' && r.description) && !r.qualError) return null
+  if (!q && !parts.length && !fields.length && !(r.format === 'fastq' && r.description) && !r.qualError) return null
   return (
     <div className="seq-info">
       {r.qualError && <Msg kind="warn">{r.qualError} The quality line is ignored.</Msg>}
+      {(q || (r.format === 'fastq' && r.description)) && (
+        <dl className="seq-stats">
+          {q && [['Mean Q', fmt(q.meanQ, 3), 'from error rates'], ['Q10 or better', `${fmt(q.ge10 * 100, 3)}%`, 'of bases'], ['Lowest Q', q.min]].map(([label, value, note]) => (
+            <div key={label}>
+              <dt>{label}</dt>
+              <dd>{value}{note && <span>{note}</span>}</dd>
+            </div>
+          ))}
+          {r.format === 'fastq' && r.description && (
+            <div className="seq-desc">
+              <dt>Description</dt>
+              <dd>{r.description}</dd>
+            </div>
+          )}
+        </dl>
+      )}
       {parts.map((p) => <p key={p}>{p}</p>)}
-      {r.format === 'fastq' && r.description && <p>{r.description}</p>}
       {fields.length > 0 && (
         <dl className="seq-fields">
           {fields.map((f, i) => (
@@ -164,18 +166,22 @@ export function RecordNotices({ hidden, tooLong }) {
 export const applyCase = (seq, letters) => (letters === 'lower' ? seq.toLowerCase() : seq.toUpperCase())
 
 /** FASTA text for [{ name, seq }]; a lone unnamed record is written without a header. `tag` is appended to each name. */
-export function fasta(records, width, tag = '') {
+export function fasta(records, width) {
   const multi = records.length > 1
   return records.map((r, i) => {
     const name = r.name || (multi ? `Sequence ${i + 1}` : '')
-    return (name ? `>${name}${tag ? ` ${tag}` : ''}\n` : '') + wrap(r.seq, width)
+    return (name ? `>${name}\n` : '') + wrap(r.seq, width)
   }).join('\n')
 }
+
+/** More stops than this are not coloured: every one is an element of its own, and the page would slow down. */
+const MAX_STOPS = 1000
 
 /** Label, sequence in a scrollable box, and a copy button. `stops` marks * in warning colour. */
 export function SeqBlock({ label, note, seq, width = 0, copy, stops = false, children }) {
   const shown = wrap(seq, width)
-  const parts = stops ? shown.split('*') : [shown]
+  const cut = stops ? shown.split('*') : []
+  const parts = cut.length > 1 && cut.length <= MAX_STOPS ? cut : [shown]
   return (
     <div className="seq-block">
       {/* the buttons share the label's line */}
@@ -204,12 +210,41 @@ export function OpenIn({ toolId, label, text, field = 'text', maxLength = LINK_C
   return <a className="btn" href={href}>{label}</a>
 }
 
-/** "name · 1,234 nt" style heading of a record. */
-export function RecordHead({ index, name, children }) {
+/** True while the page is being printed. */
+export function usePrinting() {
+  const [printing, setPrinting] = useState(false)
+  useEffect(() => {
+    const before = () => flushSync(() => setPrinting(true))
+    const after = () => setPrinting(false)
+    window.addEventListener('beforeprint', before)
+    window.addEventListener('afterprint', after)
+    return () => {
+      window.removeEventListener('beforeprint', before)
+      window.removeEventListener('afterprint', after)
+    }
+  }, [])
+  return printing
+}
+
+/** One entry open at a time, the first to begin with. Returns what the banner of entry i needs. */
+export function useOpenEntry(count) {
+  const printing = usePrinting()
+  const [chosen, setChosen] = useState(0)
+  return (i) => {
+    const open = printing || i === Math.min(chosen ?? -1, count - 1)
+    return { index: i, open, onToggle: () => setChosen(open ? null : i) }
+  }
+}
+
+/** One entry: a banner that opens its results, one at a time when there are several. */
+export function Entry({ index, name, meta, open, onToggle, children }) {
+  const head = useRef(null)
+  // opened here rather than by the browser, so that only one is open; closing the one above moves this heading
+  const toggle = (e) => { e.preventDefault(); onToggle(); requestAnimationFrame(() => head.current.scrollIntoView({ block: 'nearest' })) }
   return (
-    <h3 className="ba-sub seq-head">
-      <span>{name || `Sequence ${index + 1}`}</span>
-      <span className="seq-meta">{children}</span>
-    </h3>
+    <details className="seq-details ddcq-gene" open={open}>
+      <summary ref={head} onClick={toggle}>{name || `Sequence ${index + 1}`}{meta && <span className="seq-meta">{meta}</span>}</summary>
+      {open && <div className="seq-rec">{children}</div>}
+    </details>
   )
 }

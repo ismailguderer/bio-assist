@@ -4,40 +4,6 @@ import { fmt, fmtVol } from './shared'
 
 /* Drawings of what stands on the bench. They repeat numbers the tools already print, so screen readers skip them. */
 
-const TOP = 24, FLOOR = 144
-const HEIGHT = FLOOR - TOP
-const share = (x) => (Number.isFinite(x) ? Math.min(1, Math.max(0, x)) : 0)
-
-/**
- * A straight-walled vessel, so heights are true shares of the volume.
- * `parts`: shares from the bottom up, [{ f, tone: 'stock' | 'rest' }].
- */
-export function Vessel({ parts = [] }) {
-  const clip = `v${useId().replace(/\W/g, '')}`
-  let level = 0
-  return (
-    <svg className="vessel" viewBox="0 0 64 150" width="64" height="150" aria-hidden="true" focusable="false">
-      <clipPath id={clip}><path d={`M8 8V${FLOOR - 8}Q8 ${FLOOR} 16 ${FLOOR}H48Q56 ${FLOOR} 56 ${FLOOR - 8}V8Z`} /></clipPath>
-      <g clipPath={`url(#${clip})`}>
-        {parts.map((p, i) => {
-          const f = Math.min(share(p.f), 1 - level)
-          // a share too small to see still gets a visible line
-          const h = f > 0 ? Math.max(f * HEIGHT, 1.5) : 0
-          level += f
-          return <rect key={i} className={`v-${p.tone}`} x="8" width="48" style={{ y: `${FLOOR - level * HEIGHT - (h - f * HEIGHT)}px`, height: `${h}px` }} />
-        })}
-      </g>
-      {[0, 1, 2, 3].map((q) => <path key={q} className="v-mark" d={`M${q % 2 ? 49 : 45} ${TOP + (q * HEIGHT) / 4}H56`} />)}
-      <path className="v-wall" d={`M4 8H60M8 8V${FLOOR - 8}Q8 ${FLOOR} 16 ${FLOOR}H48Q56 ${FLOOR} 56 ${FLOOR - 8}V8`} />
-    </svg>
-  )
-}
-
-/** Stock and diluent in one vessel; `f` is the stock's share, null while nothing is calculated. */
-export function Mixed({ f }) {
-  return <Vessel parts={f === null ? [] : [{ f, tone: 'stock' }, { f: 1 - f, tone: 'rest' }]} />
-}
-
 const SLOT = 66          // narrowest place for a tube and its concentration
 const RACK_TOP = 40
 const TUBE = 'M-13 0V44Q-13 48 -11 52L-4 74Q-3 78 0 78Q3 78 4 74L11 52Q13 48 13 44V0'
@@ -114,9 +80,10 @@ const FORMATS = { 6: [2, 3], 12: [3, 4], 24: [4, 6], 48: [6, 8], 96: [8, 12] }
 export function SeedPlate({ size, wells, onPick }) {
   const [rows, cols] = FORMATS[size]
   const W = 240, H = 160
-  const pitch = Math.min((W - 24) / cols, (H - 20) / rows)
-  const x0 = (W - pitch * cols) / 2, y0 = (H - pitch * rows) / 2
-  const used = wells >= 1 ? Math.min(size, Math.ceil(wells)) : 0
+  const gutter = 16 // room for the row letters and column numbers
+  const pitch = Math.min((W - gutter - 18) / cols, (H - gutter - 12) / rows)
+  const x0 = (W + gutter - pitch * cols) / 2, y0 = (H + gutter - pitch * rows) / 2
+  const used = Number.isInteger(wells) && wells >= 1 ? Math.min(size, wells) : 0
   // press and sweep: the plate fills up to the well under the pointer (found by position, as touch keeps its first target)
   const sweep = (e) => {
     const n = Number(document.elementFromPoint(e.clientX, e.clientY)?.dataset.n)
@@ -125,6 +92,8 @@ export function SeedPlate({ size, wells, onPick }) {
   return (
     <svg onPointerDown={(e) => { e.preventDefault(); sweep(e) }} onPointerMove={sweep} className="seed-plate" viewBox={`-1 -1 ${W + 2} ${H + 2}`} aria-hidden="true" focusable="false">
       <path className="p-edge" d={`M10 0H${W - 6}Q${W} 0 ${W} 6V${H - 6}Q${W} ${H} ${W - 6} ${H}H10L0 ${H - 10}V10Z`} />
+      {Array.from({ length: cols }, (_, c) => <text key={`c${c}`} x={x0 + pitch * (c + 0.5)} y={y0 - 5} className="plate-axis">{c + 1}</text>)}
+      {Array.from({ length: rows }, (_, r) => <text key={`r${r}`} x={x0 - 9} y={y0 + pitch * (r + 0.5) + 3.5} className="plate-axis">{'ABCDEFGH'[r]}</text>)}
       {Array.from({ length: size }, (_, k) => (
         <circle key={k} className={k < used ? 'p-well on' : 'p-well'} cx={x0 + pitch * ((k % cols) + 0.5)} cy={y0 + pitch * (Math.floor(k / cols) + 0.5)} r={pitch * 0.41}
           data-n={k + 1} onClick={() => onPick(k + 1)} />

@@ -47,9 +47,9 @@ export default function Molarity() {
   }
 
   const ph = (k) => calcPlaceholder(result?.missing === k, result?.value)
-  // several compounds can share a MW (HEPES, IPTG), so the chosen name is stored and checked against the MW
-  const compound = (COMPOUNDS.find(([n, mw]) => n === s.compound && String(mw) === s.mw)
-    ?? COMPOUNDS.find(([, mw]) => String(mw) === s.mw))?.[0] ?? ''
+  // several compounds can share a MW (HEPES, IPTG): then only a chosen name counts
+  const matches = COMPOUNDS.filter(([, mw]) => String(mw) === s.mw)
+  const compound = (matches.find(([n]) => n === s.compound) ?? (matches.length === 1 ? matches[0] : null))?.[0] ?? ''
 
   return (
     <div className="split">

@@ -39,7 +39,7 @@ export default function Ligation() {
       </div>
 
       {invalid && <Msg kind="error">All values must be numbers greater than zero.</Msg>}
-      {!invalid && missing.length > 0 && <Msg>Fill in both lengths, the vector mass, and the ratio.</Msg>}
+      {!invalid && missing.length > 0 && <Msg example>Fill in both lengths, the vector mass, and the ratio.</Msg>}
       {res && (
         <Result>
           <Plasmid vector={v.vectorBp} insert={v.insertBp} />

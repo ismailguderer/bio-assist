@@ -37,7 +37,7 @@ export function runAt(seq) {
   for (let i = 0; i < seq.length;) {
     let k = i
     while (k < seq.length && seq[k] === seq[i]) k++
-    if (k - i > best.len) best = { i, len: k - i }
+    if (k - i > best.len && 'ACGTU'.includes(seq[i])) best = { i, len: k - i }
     i = k
   }
   return best

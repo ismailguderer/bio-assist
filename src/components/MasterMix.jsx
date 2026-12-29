@@ -1,4 +1,5 @@
-import { useId } from 'react'
+import { useState, useId } from 'react'
+import { linkQuery } from '../links'
 import { NumField, SelectField, TextField, Units, Msg, Toolbar, CopyButton, ClearButton, ShareButton, usePersist, useNumberText, parseNum, fmt, fmtVol, tsv, MIN_PIPETTE_UL } from '../shared'
 import { MIX_TEMPLATES } from '../data'
 import { share } from '../bench'
@@ -21,7 +22,8 @@ const INITIAL = {
   saved: {},
 }
 
-const CHOICES = { template: (s) => [...Object.keys(MIX_TEMPLATES), ...Object.keys(s.saved ?? {})] }
+const templates = (s) => [...Object.keys(MIX_TEMPLATES), ...Object.keys(s.saved ?? {})]
+const CHOICES = { template: templates, loadedTemplate: templates }
 
 function templateFor(s, key) {
   if (MIX_TEMPLATES[key]) return MIX_TEMPLATES[key]
@@ -33,6 +35,12 @@ function templateFor(s, key) {
 function withTemplate(s) {
   const t = s.loadedTemplate !== s.template && templateFor(s, s.template)
   return t ? { ...s, ...fromTemplate(t), loadedTemplate: s.template } : s
+}
+
+/** A component without the inputs its type does not use, for a link. */
+function usedInputs({ stock, final, unit, vol, ...c }) {
+  if (c.kind === 'conc') return { ...c, stock, final, unit }
+  return c.kind === 'fill' ? c : { ...c, vol }
 }
 
 /** Volume per reaction of each component, the water fill, and any errors. */
@@ -77,14 +85,14 @@ function compute(s) {
   }
 }
 
-function ComponentRow({ c, onChange, onRemove }) {
+function ComponentRow({ c, label, onChange, onRemove }) {
   const id = useId()
   const stock = useNumberText(c.stock ?? '', (v) => onChange({ stock: v }))
   const final = useNumberText(c.final ?? '', (v) => onChange({ final: v }))
   const vol = useNumberText(c.vol ?? '', (v) => onChange({ vol: v }))
   const notes = (c.kind === 'conc' ? [stock.note, final.note] : c.kind === 'fill' ? [] : [vol.note]).filter(Boolean)
   return (
-    <div className="mm-row">
+    <div className="mm-row" role="group" aria-label={label}>
       <div className="mm-head">
         <input className="input" aria-label="Component name" value={c.name} onChange={(e) => onChange({ name: e.target.value })} />
         <select className="select" aria-label={`${c.name || 'Component'} type`} value={c.kind} onChange={(e) => onChange({ kind: e.target.value })}>
@@ -116,7 +124,14 @@ function ComponentRow({ c, onChange, onRemove }) {
 }
 
 export default function MasterMix() {
+  // read before usePersist takes the link out of the address: the qPCR plate sends a count but no recipe
+  const [fromPlate] = useState(() => {
+    const q = new URLSearchParams(linkQuery(location))
+    return q.get('tool') === 'mastermix' && q.has('n') && !q.has('components')
+  })
   const [s, set] = usePersist('mastermix', INITIAL, CHOICES, withTemplate)
+  const builtIn = MIX_TEMPLATES[s.template]
+  const edited = fromPlate && builtIn && JSON.stringify(fromTemplate(builtIn)) !== JSON.stringify({ rxnVol: s.rxnVol, components: s.components })
 
   const r = compute(s)
   const setComponent = (i, patch) => set({ components: s.components.map((c, j) => (j === i ? { ...c, ...patch } : c)) })
@@ -145,8 +160,9 @@ export default function MasterMix() {
   const ready = r.mix && !r.overfull
   // mix components are pipetted once, as the total for all reactions
   const tiny = ready ? r.mix.filter((c) => c.perRxn * r.total > 1e-9 && c.perRxn * r.total < MIN_PIPETTE_UL) : []
+  const times = ready && fmt(r.total, Math.max(4, String(Math.floor(r.total)).length + 1))
   const text = ready && tsv([
-    ['Component', 'Per rxn (µL)', `×${fmt(r.total, 3)} (µL)`],
+    ['Component', 'Per rxn (µL)', `×${times} (µL)`],
     ...r.mix.map((c) => [c.label, fmtVol(c.perRxn), fmtVol(c.perRxn * r.total)]),
     ['Master mix total', fmtVol(r.aliquot), fmtVol(r.aliquot * r.total)],
     ...r.tube.map((c) => [`${c.label} (per tube)`, fmtVol(c.perRxn), '']),
@@ -156,6 +172,7 @@ export default function MasterMix() {
     <div className="mm-cols">
       <div className="mm-in">
       <SelectField label="Template" value={s.template} onChange={loadTemplate} options={options} />
+      {edited && <Msg kind="warn">This is your edited recipe, not the built-in one. <button type="button" className="text-btn" onClick={() => set(fromTemplate(builtIn))}>Use the Built-in Recipe</button></Msg>}
       <div className="grid-3 mm-settings">
         <NumField label="# Reactions" value={s.n} onChange={(n) => set({ n })} />
         <NumField label="Extra %" value={s.extra} onChange={(extra) => set({ extra })} presets={[0, 10]} presetSuffix="%" />
@@ -164,7 +181,7 @@ export default function MasterMix() {
 
       <div className="field-label" style={{ marginTop: 8 }}>Components</div>
       {s.components.map((c, i) => (
-        <ComponentRow key={i} c={c} onChange={(patch) => setComponent(i, patch)}
+        <ComponentRow key={i} c={c} label={c.name.trim() || `Component ${i + 1}`} onChange={(patch) => setComponent(i, patch)}
           onRemove={() => set({ components: s.components.filter((_, j) => j !== i) })} />
       ))}
       <Toolbar>
@@ -176,9 +193,9 @@ export default function MasterMix() {
       {r.error && <Msg kind="error">{r.error}</Msg>}
       {r.overfull && <Msg kind="error">The components exceed the reaction volume. Lower some volumes or raise the reaction volume.</Msg>}
       {ready && (
-        <div style={{ marginTop: 16, overflowX: 'auto' }}>
+        <div data-answer={`MASTER MIX, ×${times}|${fmtVol(r.aliquot * r.total)} µL`} style={{ marginTop: 16, overflowX: 'auto' }}>
           <table className="table">
-            <thead><tr><th>Master Mix</th><th className="num"><Units>Per rxn (µL)</Units></th><th className="num">×{fmt(r.total, 3)} <Units>(µL)</Units></th></tr></thead>
+            <thead><tr><th>Master Mix</th><th className="num"><Units>Per rxn (µL)</Units></th><th className="num">×{times} <Units>(µL)</Units></th></tr></thead>
             <tbody>
               {r.mix.map((c, i) => (
                 <tr key={i} className="share" style={share(c.perRxn, r.aliquot)}><td>{c.label}</td><td className="num">{fmtVol(c.perRxn)}</td><td className="num highlight">{fmtVol(c.perRxn * r.total)}</td></tr>
@@ -203,11 +220,11 @@ export default function MasterMix() {
 
       <div className="row save-row" style={{ marginTop: 24 }}>
         <TextField label="Save as Template" value={s.saveName} onChange={(saveName) => set({ saveName })} placeholder="e.g. My qPCR" />
-        <button type="button" className="btn" disabled={!s.saveName.trim()} onClick={saveTemplate}>Save</button>
+        <button type="button" className="btn" disabled={!s.saveName.trim()} onClick={saveTemplate}>{s.saved[`saved:${s.saveName.trim()}`] ? 'Replace' : 'Save'}</button>
       </div>
       <Toolbar>
         {ready && <CopyButton text={text} />}
-        <ShareButton toolKey="mastermix" state={{ ...s, template: shareTemplate, loadedTemplate: shareTemplate }} />
+        <ShareButton toolKey="mastermix" state={{ ...s, template: shareTemplate, loadedTemplate: shareTemplate, saveName: '', components: s.components.map(usedInputs) }} />
         {s.saved[s.template] && <button type="button" className="btn" onClick={removeSaved}>Delete Template</button>}
         <ClearButton onClick={resetAll} label="Reset" />
       </Toolbar>

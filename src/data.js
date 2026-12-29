@@ -61,7 +61,7 @@ export const PLATES = {
 /** Master mix templates. kind: conc (stock -> final), fixed (µL per rxn), tube (added per tube), fill (water). */
 export const MIX_TEMPLATES = {
   pcr: {
-    name: 'PCR (2× master mix)',
+    name: 'PCR (2× Master Mix)',
     rxnVol: '25',
     components: [
       { name: '2× Master Mix', kind: 'conc', stock: '2', final: '1', unit: '×' },
@@ -83,7 +83,7 @@ export const MIX_TEMPLATES = {
     ],
   },
   taqman: {
-    name: 'qPCR (2× probe mix, 20× assay)',
+    name: 'qPCR (2× Probe Mix, 20× Assay)',
     rxnVol: '20',
     components: [
       { name: '2× Probe Master Mix', kind: 'conc', stock: '2', final: '1', unit: '×' },
@@ -93,7 +93,7 @@ export const MIX_TEMPLATES = {
     ],
   },
   rt: {
-    name: 'Reverse transcription (generic)',
+    name: 'Reverse Transcription (Generic)',
     rxnVol: '20',
     components: [
       { name: '5× RT Buffer', kind: 'conc', stock: '5', final: '1', unit: '×' },
